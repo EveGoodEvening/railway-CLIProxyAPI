@@ -29,8 +29,8 @@
 | P1 | design | 1–4 | done | [Independent plan review](t3-thread://v2/97c551f1-aa14-49f0-a159-f347ef586a04/thread:delegated-task:command%3Amcp%3Ab951cd64-1559-4cd1-ae64-e190252da64c%3Adelegate-task%3A548b4d6c-5165-4a27-ab08-159f5242fec1) passed @`6f3db36` |
 | I1 | impl | 1–3 | done | Orchestrator ran `make verify`: pinned build, syntax and 6 Docker tests passed; all 4 README Bash examples passed `bash -n` |
 | V1 | review | 1–3 | active | Round 2 @`745ddb0`: [runtime](t3-thread://v2/97c551f1-aa14-49f0-a159-f347ef586a04/thread:delegated-task:command%3Amcp%3Ab951cd64-1559-4cd1-ae64-e190252da64c%3Adelegate-task%3A0aaa491c-1aab-44c7-ab72-f9999d9932a8), [Railway operations](t3-thread://v2/97c551f1-aa14-49f0-a159-f347ef586a04/thread:delegated-task:command%3Amcp%3Ab951cd64-1559-4cd1-ae64-e190252da64c%3Adelegate-task%3Ad753e2d6-3e77-42d9-a862-b53cb1a0b6d5); final gates pending |
-| I2 | fix | 1–3 | done | F4–F10 changes implemented; orchestrator `make verify` passes 7 Docker tests, 7 README Bash blocks pass syntax; independent re-review pending |
-| I3 | fix | 3 | active | F10 reopened: fixed diagnostic at the YAML construction boundary with startup and preflight regressions |
+| I2 | fix | 1–3 | done | F4–F9 closed in independent round 2 after local verification; follow-on F10 correction is I3 |
+| I3 | fix | 3 | done | Shared YAML loader rejects explicit tags before construction; orchestrator `make verify` passes 8 Docker tests including three redaction modes; 7 README Bash blocks pass syntax |
 | X1 | review | 4 | blocked | D5: Railway workspace and published source unavailable here; creating, deploying, and sharing changes external state |
 
 ## Decision log
@@ -80,3 +80,4 @@
 - 12 — Triage runtime round 1 findings as F8–F10 and merge duplicate KV concern into F7. Choose one corrective worker over parallel edits to common tests/README; a pinned upstream validation limitation would trigger a decision review, not a silently dropped gate.
 - 13 — Verify F4–F10 and checkpoint before requesting round 2. Docker proved a logical bbolt record across recreation, secure WebSocket/proxy auth, and redacted isolated preflight. Keep Railway's maintenance and recovery steps in static review scope; live platform remains X1. No Discards to carry forward.
 - 14 — Accept round-2 closure of F4–F9 and keep F10 open on specific exception-path evidence. Choose a narrow shared-loader correction and independent re-review rather than weaken secret-handling criteria. Hosted proof remains X1; no Discards.
+- 15 — Checkpoint the YAML diagnostic correction with the full local gate green. Request one independent whole-change reviewer (only one narrow runtime path changed since the two-way round 2); any material finding must be triaged before final rerun. No Discards.

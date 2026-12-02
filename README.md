@@ -102,7 +102,7 @@ IMPORT_CREDENTIAL
 
 ## 私下更新配置和轮换客户端密钥
 
-先备份，选择维护窗口。同一时间只允许一个操作者；不要在部署切换时传输。下列操作只改持久配置，不开启管理接口。保留 `server.server-id`，以及以下部署约束：`config-version: 8`、`server.host: ""`、`server.tls.enable: false`、`oauth.auth-dir: /data/auths`、`oauth.providers.aistudio.ws-auth: true`、启用 `server.kv-store` 且路径为 `/data/auths/kv.db`；管理的 `allow-remote` 为 `false`、`secret-key` 为空串、`disable-control-panel` 为 `true`。只使用 v8 字段，无别名、合并键、重复键或这些字段的旧拼法（包括根级 `ws-auth`）。旧卷配置如果还没有 `oauth.providers.aistudio.ws-auth: true`，必须在下节的私有维护部署中补上，再启动新版。
+先备份，选择维护窗口。同一时间只允许一个操作者；不要在部署切换时传输。下列操作只改持久配置，不开启管理接口。保留 `server.server-id`，以及以下部署约束：`config-version: 8`、`server.host: ""`、`server.tls.enable: false`、`oauth.auth-dir: /data/auths`、`oauth.providers.aistudio.ws-auth: true`、启用 `server.kv-store` 且路径为 `/data/auths/kv.db`；管理的 `allow-remote` 为 `false`、`secret-key` 为空串、`disable-control-panel` 为 `true`。只使用 v8 字段，无显式 YAML 标签、别名、合并键、重复键或这些字段的旧拼法（包括根级 `ws-auth`）。旧卷配置如果还没有 `oauth.providers.aistudio.ws-auth: true`，必须在下节的私有维护部署中补上，再启动新版。
 
 1. 在仓库外建本地私有目录，例如 `work=$(mktemp -d /tmp/cliproxy-config-XXXXXXXX)`，用 `scp -p "$ssh_target:/data/config.yaml" "$work/config.yaml"` 取回配置。用安全编辑器（禁用不受保护的交换文件/备份）编辑此副本；确认 `chmod 600 "$work/config.yaml"`。不把密钥放在命令参数。一般轮换可先同时保留新旧密钥、迁移客户端，再执行一轮移除旧密钥；从快照恢复时不要保留已撤销的密钥。建议新密钥同样用随机 64 位十六进制。配置校验允许已持久化的较短密钥，但仍须非空、可打印、无空白且非示例。
 2. 在**可信的本地 Linux Docker** 上，从与目标相同的仓库版本执行 `make build`，用该镜像（默认 `cliproxyapi-railway:local`）做私有预检。设置 `candidate_port` 为候选 `server.port` 的十进制值（通常 `8317`），运行下列 Bash。它用同一固定版本的上游程序解析候选原始字节并验证 `/healthz` 能启动；封闭网络、不发布端口、只读候选，临时容器不接入真实卷、OAuth 文件或环境秘密。预检只报告固定诊断，不验证真实供应商可用性，也不关闭实际部署日志。如果预检失败，停止，不上传候选。

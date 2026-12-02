@@ -412,6 +412,34 @@ class Deployment(unittest.TestCase):
         self.assertTrue(candidate.read_text() == malformed, "preflight rewrote the original candidate")
         self.assertEqual(set(self.scratch.iterdir()), {candidate}, "preflight wrote beside the candidate")
 
+    def test_explicit_yaml_tag_is_rejected_without_leaking_or_writing_config(self):
+        reason = "explicit YAML tags are unsupported"
+        original = json.dumps(config(access={"api-keys": [MARKER]}))
+        malformed = original.replace(f'"{MARKER}"', f'!!bool "{MARKER}"')
+        live = self.scratch / "config.yaml"
+        mount = bind(self.scratch)
+        env = {"PROXY_API_KEY": None}
+
+        write(live, malformed)
+        self.reject(reason, mount, env=env)
+        self.assertTrue(live.read_bytes() == malformed.encode(), "failed startup changed live config")
+        self.assertEqual(set(self.scratch.iterdir()), {live}, "failed startup wrote state")
+
+        write(live, original)
+        staging = self.scratch / ".config-edit"
+        staging.mkdir(mode=0o700)
+        candidate = staging / "config.yaml"
+        write(candidate, malformed)
+        self.reject(reason, mount, env=env, command=("check-config",))
+        self.assertTrue(live.read_bytes() == original.encode(), "private check changed live config")
+        self.assertTrue(candidate.read_bytes() == malformed.encode(), "private check changed the candidate")
+
+        rejected = self.preflight(candidate)
+        self.assertEqual((rejected.returncode, rejected.stdout, rejected.stderr.strip()),
+                         (1, "", f"bootstrap: {reason}"))
+        self.assertTrue(live.read_bytes() == original.encode(), "preflight changed live config")
+        self.assertTrue(candidate.read_bytes() == malformed.encode(), "preflight changed the candidate")
+
     def test_unusable_state(self):  # L3
         no_mount = "/data requires a writable persistent mount"
         self.reject(no_mount)

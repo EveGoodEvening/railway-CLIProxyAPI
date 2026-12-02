@@ -35,6 +35,8 @@ def require(condition, message):
 class ConfigLoader(yaml.SafeLoader):
     def compose_node(self, parent, index):
         require(not self.check_event(yaml.AliasEvent), "YAML aliases are unsupported")
+        # Reject explicit tags before constructors can interpret or expose the scalar.
+        require(getattr(self.peek_event(), "tag", None) is None, "explicit YAML tags are unsupported")
         return super().compose_node(parent, index)
 
     def construct_mapping(self, node, deep=False):
