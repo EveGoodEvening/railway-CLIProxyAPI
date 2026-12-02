@@ -21,7 +21,10 @@ APP = "/CLIProxyAPI/CLIProxyAPI"
 BOOT = "/usr/local/lib/cliproxy/bootstrap.py"
 KEY = 'fake-proxy-seed-#colon:quotes\'"-backslash\\-0123456789'
 ROTATED = "fake-proxy-rotated"
-ADMIN = "fake-fixture-administrator"
+ADMIN = 'fake-admin-seed-#colon:quotes\'"-backslash\\-0123456789'
+ADMIN_ROTATED = "fake-admin-rotated-0123456789abcdef"
+MANAGEMENT = "/v8/management"
+CLIENT_KEYS = MANAGEMENT + "/config/access/api-keys"
 TOKEN = "fake-provider-token"
 MARKER = "fake-private-input-do-not-log"
 FAKE = {"type": "codex", "email": "fixture@example.invalid", "access_token": TOKEN, "disabled": True}
@@ -113,7 +116,8 @@ def config(**sections):
         "config-version": 8,
         "server": {"host": "", "port": PORT, "tls": {"enable": False},
                    "kv-store": {"disabled": False, "path": "/data/auths/kv.db"}},
-        "management": {"allow-remote": False, "secret-key": "", "disable-control-panel": True},
+        "management": {"allow-remote": True, "secret-key": ADMIN,
+                       "disable-control-panel": False, "disable-auto-update-panel": True},
         "access": {"api-keys": [KEY]},
         "oauth": {"auth-dir": "/data/auths", "providers": {"aistudio": {"ws-auth": True}}},
         **sections,
@@ -131,13 +135,13 @@ class Deployment(unittest.TestCase):
         self.scratch = Path(self.enterContext(tempfile.TemporaryDirectory(dir=ROOT, prefix=".test-output-")))
 
     def no_leak(self, output):
-        self.assertFalse(any(value in output for value in ("fake-proxy-", ADMIN, TOKEN, MARKER)),
+        self.assertFalse(any(value in output for value in ("fake-proxy-", "fake-admin-", TOKEN, MARKER)),
                          "private fixture data appeared in logs")
 
     def start(self, mount=(), *, name=None, env=None, network="none", publish=False, command=(),
               entrypoint=None):
         name = name or self.name
-        variables = {"PORT": str(PORT), "PROXY_API_KEY": KEY}
+        variables = {"PORT": str(PORT), "ADMIN_KEY": ADMIN}
         if publish:
             # Keep normal upstream catalog mode but suppress outbound HTTP in this smoke test.
             variables.update(HTTP_PROXY="http://127.0.0.1:1", HTTPS_PROXY="http://127.0.0.1:1")
@@ -149,11 +153,10 @@ class Deployment(unittest.TestCase):
         return name
 
     @contextmanager
-    def serving(self, mount, *, fixture=False, **kwargs):
-        options = dict(entrypoint=APP, command=("-config", "/data/config.yaml", "-local-model")) if fixture else {}
-        name = self.start(mount, **options, **kwargs)
+    def serving(self, mount, **kwargs):
+        name = self.start(mount, **kwargs)
         try:
-            if fixture:
+            if not kwargs.get("publish"):
                 request = self.loopback
             else:
                 port = (kwargs.get("env") or {}).get("PORT", PORT)
@@ -249,10 +252,20 @@ class Deployment(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(body["data"], [])
 
-    def assert_off(self, request):
-        for path in ("/v8/management/config", "/v0/management/config", "/management.html"):
-            self.assertEqual(request("GET", path)[0], 404, path)
-            self.assertEqual(request("GET", path, KEY)[0], 404, path)
+    def wait_for_status(self, request, path, key, expected):
+        deadline = time.monotonic() + 3
+        while True:
+            status, _ = request("GET", path, key)
+            if status == expected:
+                return
+            self.assertLess(time.monotonic(), deadline, f"{path} returned {status}, expected {expected}")
+            time.sleep(0.05)
+
+    def assert_proxy_closed(self, request, *keys):
+        for path in ("/v1/models", "/v1beta/models", "/v1/ws", "/v1/tunnel", "/v1/responses",
+                     "/openai/v1/videos/fixture", "/backend-api/codex/responses", "/muse-code/models"):
+            for key in (None, *keys):
+                self.assertEqual(request("GET", path, key)[0], 401, path)
 
     def test_artifact_and_context(self):  # L1
         image = metadata("image", "inspect", IMAGE)["Config"]
@@ -261,7 +274,7 @@ class Deployment(unittest.TestCase):
         self.assertFalse(image.get("Volumes"))
         self.assertEqual(image["WorkingDir"], "/CLIProxyAPI")
         self.assertIn("PORT=8317", image["Env"])
-        self.assertFalse(any(item.startswith(("PROXY_API_KEY=", "MANAGEMENT_PASSWORD=")) for item in image["Env"]))
+        self.assertFalse(any(item.startswith(("ADMIN_KEY=", "MANAGEMENT_PASSWORD=")) for item in image["Env"]))
         result = docker("run", "--rm", "--network", "none", "--entrypoint", APP, IMAGE, "-h")
         self.assertIn("Version: v8.1.11", result.stdout)
         self.mount_python((), "from pathlib import Path\n"
@@ -270,7 +283,8 @@ class Deployment(unittest.TestCase):
                           "assert not Path('/data/config.yaml').exists()\n"
                           "assert not Path('/data/auths').exists()\n")
         context = self.scratch / "context"
-        for item in (".dockerignore", "Dockerfile", "docker/bootstrap.py"):
+        context_files = {"Dockerfile", "docker/bootstrap.py", "docker/require-client-auth.patch"}
+        for item in (".dockerignore", *context_files):
             target = context / item
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / item, target)
@@ -282,7 +296,7 @@ class Deployment(unittest.TestCase):
         docker("build", "--file", "-", "--output", f"type=local,dest={exported}", str(context),
                data="FROM scratch\nCOPY . /\n", timeout=60)
         files = {str(p.relative_to(exported)) for p in exported.rglob("*") if p.is_file()}
-        self.assertEqual(files, {"Dockerfile", "docker/bootstrap.py"})
+        self.assertEqual(files, context_files)
 
     def test_fresh_volume_recreation_and_private_rotation(self):  # L2, L5, L8, L9
         volume = self.name + "-state"
@@ -297,14 +311,18 @@ class Deployment(unittest.TestCase):
 
         with self.serving(mount, **options) as request:
             self.assertEqual(request("HEAD", "/healthz")[0], 200)
+            self.assertEqual(request("GET", CLIENT_KEYS, ADMIN), (200, []))
+            self.assertEqual(request("PATCH", MANAGEMENT + "/config", ADMIN, {"access": {"api-keys": [KEY]}})[0], 200)
+            self.wait_for_status(request, "/v1/models", KEY, 200)
             self.assert_proxy(request, KEY)
-            self.assert_off(request)
             entry = docker("exec", self.name, "cat", "/proc/1/cmdline").stdout.split("\x00")[:-1]
             self.assertEqual(entry, [APP, "-config", "/data/config.yaml"])
             self.assertEqual(self.exec_python(DB_LOCK).stdout.strip(), "in use")
             first = json.loads(self.exec_python(READ_STATE).stdout)
             self.assertEqual((first["mode"], first["auth_mode"], first["db_mode"]), (0o600, 0o700, 0o600))
-            self.assertTrue(first["config"]["access"]["api-keys"] == [KEY], "seed did not round-trip")
+            self.assertTrue(first["config"]["access"]["api-keys"] == [KEY], "panel edit did not round-trip")
+            self.assertTrue(first["config"]["management"]["secret-key"].startswith("$2a$"),
+                            "startup did not hash the Admin Key")
             self.assertEqual(first["config"]["oauth"]["auth-dir"], "/data/auths")
             self.assertEqual(first["config"]["server"]["kv-store"]["path"], "/data/auths/kv.db")
             self.assertEqual(first["config"]["server"]["port"], PORT)
@@ -343,10 +361,11 @@ class Deployment(unittest.TestCase):
         baseline = json.loads(self.mount_python(mount, READ_STATE))
         self.assertEqual(baseline["checksum"], first["checksum"])
         self.assertEqual(set(baseline["auth_tree"]), {"fixture.json", "nested/state.sidecar"})
-        for seed in (None, "fake-proxy-stale-seed-0123456789abcdef"):
-            with self.serving(mount, env={"PROXY_API_KEY": seed}, **options) as request:
+        for seed in (None, ADMIN_ROTATED):
+            with self.serving(mount, env={"ADMIN_KEY": seed}, **options) as request:
                 self.assert_proxy(request, KEY)
-                self.assert_off(request)
+                self.assertEqual(request("GET", MANAGEMENT + "/config", ADMIN)[0], 200)
+                self.assertEqual(request("GET", MANAGEMENT + "/config", ADMIN_ROTATED)[0], 401)
                 self.assertEqual(self.exec_python(DB_LOCK).stdout.strip(), "in use")
                 self.assertTrue(json.loads(self.exec_python(READ_STATE).stdout) == baseline,
                                 "state changed across container recreation")
@@ -358,19 +377,19 @@ class Deployment(unittest.TestCase):
             self.exec_python("from pathlib import Path\nimport yaml\n"
                              "staged = Path('/data/.config-edit')\nstaged.mkdir(mode=0o700)\n"
                              "source = yaml.safe_load(Path('/data/config.yaml').read_bytes())\n"
-                             "source['management']['allow-remote'] = True\n"
+                             "source['server']['tls']['enable'] = True\n"
                              "candidate = staged / 'config.yaml'\n"
                              "candidate.write_text(yaml.safe_dump(source))\ncandidate.chmod(0o600)\n")
             rejected = self.exec_python(edit, check=False, args=("unused",))
             self.assertNotEqual(rejected.returncode, 0)
             self.no_leak(rejected.stdout + rejected.stderr)
-            self.assertIn("management API and panel must be disabled", rejected.stderr)
+            self.assertIn("server.tls.enable must be false", rejected.stderr)
             self.assertTrue(json.loads(self.exec_python(READ_STATE).stdout) == baseline,
                             "invalid candidate changed live state")
             self.exec_python("from pathlib import Path\nimport yaml\n"
                              "candidate = Path('/data/.config-edit/config.yaml')\n"
                              "doc = yaml.safe_load(candidate.read_bytes())\n"
-                             "doc['management']['allow-remote'] = False\n"
+                             "doc['server']['tls']['enable'] = False\n"
                              f"doc['server']['port'] = {PORT + 1}\n"
                              f"doc['access']['api-keys'] = [{ROTATED!r}]\n"
                              "candidate.write_text(yaml.safe_dump(doc, sort_keys=False))\n")
@@ -396,7 +415,7 @@ class Deployment(unittest.TestCase):
         with self.serving(mount, env={"PORT": str(PORT + 1)}, **options) as request:
             self.assert_proxy(request, ROTATED)
             self.assertEqual(request("GET", "/v1/models", KEY)[0], 401)
-            self.assert_off(request)
+            self.assertEqual(request("GET", MANAGEMENT + "/config", ADMIN)[0], 200)
             self.assertTrue(json.loads(self.exec_python(READ_STATE).stdout) == rotated,
                             "rotated config changed on recreation")
 
@@ -418,7 +437,7 @@ class Deployment(unittest.TestCase):
         malformed = original.replace(f'"{MARKER}"', f'!!bool "{MARKER}"')
         live = self.scratch / "config.yaml"
         mount = bind(self.scratch)
-        env = {"PROXY_API_KEY": None}
+        env = {"ADMIN_KEY": None}
 
         write(live, malformed)
         self.reject(reason, mount, env=env)
@@ -506,10 +525,10 @@ class Deployment(unittest.TestCase):
 
     def test_reject_unsafe_env(self):  # L4
         mount = bind(self.scratch)
-        key_reason = "first boot requires a non-example PROXY_API_KEY of at least 32 printable ASCII characters without spaces"
-        for key in (None, "", "your-api-key-1", "short", KEY + "\n", "${{secret(64, 'abcdef0123456789')}}"):
+        key_reason = "first boot requires an ADMIN_KEY of 32 to 72 printable ASCII characters without spaces"
+        for key in (None, "", "$SECRET", "short", ADMIN + "\n", "x" * 73, "${{secret(64,'abcdef0123456789')}}"):
             with self.subTest(case="invalid seed"):
-                self.reject(key_reason, mount, env={"PROXY_API_KEY": key})
+                self.reject(key_reason, mount, env={"ADMIN_KEY": key})
                 self.assertFalse((self.scratch / "config.yaml").exists())
         for port in ("", "abc", "1e4", "0", "65536", "-1"):
             with self.subTest(port=port):
@@ -526,8 +545,8 @@ class Deployment(unittest.TestCase):
 
     def test_reject_unsafe_config(self):  # L6
         cases = []
-        for key in ([], [""], [" \u2003 "], ["your-api-key-2"], [KEY, "\t"]):
-            cases.append((config(access={"api-keys": key}), "access.api-keys must contain usable non-example keys"))
+        for key in ([""], [" \u2003 "], ["your-api-key-2"], [KEY, "\t"], KEY):
+            cases.append((config(access={"api-keys": key}), "access.api-keys must be a list of usable non-example keys"))
         for oauth, reason in (
             ({"auth-dir": "/tmp/auths"}, "oauth.auth-dir must be /data/auths"),
             ({"auth-dir": "/data/auths"}, "oauth.providers.aistudio.ws-auth must be true"),
@@ -545,10 +564,10 @@ class Deployment(unittest.TestCase):
             cfg = config()
             cfg["server"][field] = value
             cases.append((cfg, reason))
-        for field, value in (("allow-remote", True), ("secret-key", MARKER), ("disable-control-panel", False)):
+        for secret in ("", MARKER, "x" * 73, "$2a$10$invalid"):
             cfg = config()
-            cfg["management"][field] = value
-            cases.append((cfg, "management API and panel must be disabled"))
+            cfg["management"]["secret-key"] = secret
+            cases.append((cfg, "management.secret-key must be a usable Admin Key or bcrypt hash unless remote management is off"))
         for field, value in (("api-keys", [MARKER]), ("remote-management", {"secret-key": MARKER}), ("auth-dir", "/tmp/auths")):
             cases.append((config(**{field: value}), "legacy deployment fields are unsupported"))
         for legacy_ws_auth in (True, False):
@@ -564,22 +583,31 @@ class Deployment(unittest.TestCase):
                 self.reject(reason, bind(self.scratch))
                 self.assertTrue(cfg.read_text() == data, "failed validation replaced config")
 
-    def test_isolated_v8_app_writes(self):  # L7, separate upstream-only fixture
-        cfg = config(management={"allow-remote": False, "secret-key": ADMIN, "disable-control-panel": True})
+    def test_existing_volume_can_keep_management_disabled(self):
+        cfg = config(management={"allow-remote": False, "secret-key": "", "disable-control-panel": True})
         write(self.scratch / "config.yaml", json.dumps(cfg))
-        (self.scratch / "auths").mkdir(mode=0o700)
+        with self.serving(bind(self.scratch), env={"ADMIN_KEY": None}) as request:
+            self.assert_proxy(request, KEY)
+            for path in (MANAGEMENT + "/config", "/management.html"):
+                self.assertEqual(request("GET", path, ADMIN)[0], 404, path)
+
+    def test_isolated_v8_app_writes(self):  # L7
         mount = bind(self.scratch)
         path = "/v8/management/config/routing/retry/request-retry"
-        with self.serving(mount, fixture=True) as request:
+        with self.serving(mount) as request:
             container = metadata("inspect", self.name)
             self.assertEqual(container["HostConfig"]["NetworkMode"], "none")
             self.assertFalse(container["HostConfig"]["PortBindings"])
-            self.assertEqual(request("GET", "/management.html")[0], 404)
-            for key in (None, KEY, "wrong-admin-key"):
-                self.assertEqual(request("GET", "/v8/management/config", key)[0], 401)
-            self.assertEqual(request("GET", "/v8/management/config", ADMIN)[0], 200)
-            self.assertEqual(request("GET", "/v1/models", ADMIN)[0], 401)
+            self.assertEqual(request("GET", "/management.html")[0], 200)
+            for base in (MANAGEMENT, "/v0/management"):
+                for key in (None, KEY):
+                    self.assertEqual(request("GET", base + "/config", key)[0], 401)
+                self.assertEqual(request("GET", base + "/config", ADMIN)[0], 200)
+            self.assert_proxy_closed(request, ADMIN)
+            self.assertEqual(request("PUT", CLIENT_KEYS, ADMIN, [KEY])[0], 200)
+            self.wait_for_status(request, "/v1/models", KEY, 200)
             self.assert_proxy(request, KEY)
+            self.assertEqual(request("GET", "/v1/models", ADMIN)[0], 401)
             credential = self.scratch / "auths" / "app-written.json"
             self.assertFalse(credential.exists())
             self.assertEqual(request("POST", "/v8/management/credentials?name=app-written.json", ADMIN, FAKE)[0], 200)
@@ -588,6 +616,14 @@ class Deployment(unittest.TestCase):
             self.assertEqual(status, 200)
             self.assertEqual((mutation["status"], mutation["config-version"]), ("ok", 8))
             self.assertEqual(request("GET", path, ADMIN), (200, 7))
+            self.assertEqual(request("PATCH", MANAGEMENT + "/config", ADMIN,
+                                     {"management": {"secret-key": ADMIN_ROTATED}})[0], 200)
+            self.assertEqual(request("GET", path, ADMIN_ROTATED), (200, 7))
+            self.assertEqual(request("GET", path, ADMIN)[0], 401)
+            self.assertEqual(request("PUT", CLIENT_KEYS, ADMIN_ROTATED, [])[0], 200)
+            self.assertEqual(request("GET", "/v1/models")[0], 401)
+            self.wait_for_status(request, "/v1/models", KEY, 401)
+            self.assert_proxy_closed(request, KEY)
             self.assertEqual(self.exec_python(DB_LOCK).stdout.strip(), "in use")
         first = json.loads(self.mount_python(mount, READ_STATE))
         self.assertEqual(first["config"]["routing"]["retry"]["request-retry"], 7)
@@ -606,10 +642,11 @@ class Deployment(unittest.TestCase):
 
         verify_kv("seed")
         verify_kv()
-        with self.serving(mount, fixture=True) as request:
-            self.assert_proxy(request, KEY)
-            self.assertEqual(request("GET", path, ADMIN), (200, 7))
-            status, records = request("GET", "/v8/management/credentials", ADMIN)
+        with self.serving(mount) as request:
+            self.assert_proxy_closed(request, KEY)
+            self.assertEqual(request("GET", path, ADMIN_ROTATED), (200, 7))
+            self.assertEqual(request("GET", path, ADMIN)[0], 401)
+            status, records = request("GET", MANAGEMENT + "/credentials", ADMIN_ROTATED)
             self.assertEqual(status, 200)
             self.assertIn("app-written.json", {item["name"] for item in records["files"]})
             self.assertEqual(self.exec_python(DB_LOCK).stdout.strip(), "in use")

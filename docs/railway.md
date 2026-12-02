@@ -6,9 +6,9 @@ For initial setup, use the [service settings in the README](../README.md#manual-
 
 ## Startup and persistent storage
 
-- **First startup:** `/data` must be a writable persistent volume. The service uses `PROXY_API_KEY` to create `/data/config.yaml` only when the volume has no config or existing credentials. The seed must contain at least 32 printable ASCII characters without whitespace and cannot be an example value. Use `openssl rand -hex 32`.
-- **Redeploy:** The config on the volume takes precedence over the seed in Variables. `config.yaml` (`0600`) holds client keys and the upstream-generated `server.server-id`; `auths/` (`0700`) holds OAuth files, `kv.db`, and other state. Deployments sharing a volume cannot overlap, so a redeploy causes brief downtime.
-- **Startup failure:** Check that the volume is mounted at `/data`, not `/CLIProxyAPI`, and that `PORT` matches `server.port`. A missing volume, a read-only volume, a memory-backed filesystem, nested mounts, or invalid config prevent startup. The volume is unavailable during build and pre-deploy. If credentials exist but the config is missing, [restore the matching backup](recovery.md#restore-from-a-snapshot); do not delete the volume or files to force initialization.
+- **First startup:** `/data` must be a writable persistent volume. When the volume has no config or existing credentials, the service uses `ADMIN_KEY` to enable the Web dashboard and leaves the client key list empty. The admin seed must be 32–72 printable ASCII characters without spaces. Use `openssl rand -hex 32` or the template's generated value.
+- **Redeploy:** The saved Admin Key hash, client keys and `server.server-id` are in `config.yaml` (`0600`); `auths/` (`0700`) holds provider OAuth files, `kv.db`, and other state. Changing or removing the seed does not change the saved keys. Deployments sharing a volume cannot overlap, so a redeploy causes brief downtime.
+- **Startup failure:** Check that the volume is mounted at `/data`, not `/CLIProxyAPI`, and that `PORT` matches `server.port`. A missing volume, a read-only volume, a memory-backed filesystem, nested mounts, or invalid config prevent startup. If credentials exist but the config is missing, [restore the matching backup](recovery.md#restore-from-a-snapshot); do not delete the volume or files to force initialization.
 
 Do not set `MANAGEMENT_PASSWORD` or `REMOTE_MANAGEMENT_KEY`, or select alternate storage with `HOME_JWT`, `PGSTORE_DSN`, `GITSTORE_GIT_URL`, or `OBJECTSTORE_ENDPOINT` (including lowercase aliases recognized upstream). The startup checks reject `/CLIProxyAPI/.env`.
 
@@ -33,31 +33,31 @@ proxy_status() {
   curl -q --noproxy 127.0.0.1 -sS -o /dev/null -w '%{http_code}\n' "$@" "$base_url$path"
 }
 check_key() {
-  local key
-  read -r -s -p "$1: " key || return 1
+  local path=$1 key
+  read -r -s -p "$2: " key || return 1
   printf '\n' >&2
-  printf 'Authorization: Bearer %s\n' "$key" | proxy_status /v1/models --header @-
+  printf 'Authorization: Bearer %s\n' "$key" | proxy_status "$path" --header @-
 }
 proxy_status /healthz           # 200
 proxy_status /v1/models          # 401: no client key
 proxy_status /v1/ws              # 401: AI Studio WebSocket also requires a key
-for path in /v8/management/config /v0/management/config /management.html; do
-  proxy_status "$path"           # All three return 404
-done
-check_key 'Current client key'   # 200
+proxy_status /management.html                # 200: serves the dashboard login page
+proxy_status /v8/management/config           # 401: no Admin Key
+check_key /v8/management/config 'Admin Key'   # 200: management login works
+check_key /v1/models 'Current client key'     # 200 after you create a client key
 ```
 
-An incorrect key should return `401`. After rotation or recovery, run `check_key 'Revoked client key'` once for **each revoked key**; all should return `401`. To confirm provider availability, call a model with an account you are authorized to use.
+An incorrect key should return `401`. After rotation or recovery, check each revoked key once against its corresponding endpoint; all should return `401`. If you kept management disabled on a previous deployment, both dashboard and management endpoints return `404` until you [enable them explicitly](credentials.md#change-the-admin-key). Test a model call separately to confirm provider availability.
 
 ## Create a Railway template
 
 1. Open [Templates → New Template](https://docs.railway.com/templates/create) in an authorized workspace and add just one GitHub service. Use the actual published repository URL for Source Repo. For a nondefault branch, use `/tree/<branch>`.
-2. Use the [service settings table](../README.md#manual-deployment) to fill out **Variables** and **Settings**, then right-click the service and choose **Attach Volume**. The only difference is `PROXY_API_KEY`: set its value to `${{secret(64, "abcdef0123456789")}}` and describe it as the client proxy key for first startup. Do not copy this expression into a manual deployment.
-3. Check the HTTP Target Port, health check timeout, retry count, and volume mount. Include only the secret-generation expression, not a real key or exported state, then select **Create Template**.
-4. Before sharing, deploy from the URL Railway returns. Check the settings, generated HTTPS domain, health probe, proxy authorization, private SSH, and persistence after redeploying with the same volume. Deploy a second fresh instance and confirm the two proxy keys differ without recording their values. Share only the actual Railway URL. Marketplace publication is a separate step.
+2. In **Variables**, add `ADMIN_KEY` with default `${{secret(64, "abcdef0123456789")}}`, label it “Initial Web Admin Key”, and leave it editable so deployers can use their own key. Do not add a client-key variable. Use the other [README settings](../README.md#manual-deployment) as written, including the `/data` volume.
+3. To update the existing hosted template, edit that template in **Workspace → Templates**, replace the old `PROXY_API_KEY` variable with `ADMIN_KEY` and save. Commit and publish the matching repository version before testing the hosted template; editing the repository does not change the template's variables.
+4. Before sharing, deploy from Railway's template URL. Confirm the dashboard accepts the generated key, the proxy returns `401` until a client key is added, and keys survive a redeploy with the same volume. Deploy a second fresh instance with a custom Admin Key and verify that it can log in. Do not record actual key values in template content or logs.
 
 ## Verify locally
 
-Run `make verify` from the repository root. It runs `make check` (Python syntax), `make build` (pinned image), then `make test` (image deployment tests). You need Python 3.11+, Make, and a local Linux Docker Engine with BuildKit. Keep the checkout on a non-tmpfs filesystem. KV tests also need Go 1.25+ and download pinned bbolt v1.5.0 on first use.
+Run `make verify` from the repository root. It runs `make check` (Python syntax), `make build` (pinned CLIProxyAPI source and dashboard), then `make test` (image deployment tests). You need Python 3.11+, Make, and a local Linux Docker Engine with BuildKit. Keep the checkout on a non-tmpfs filesystem. KV tests also need Go 1.25+ and download pinned bbolt v1.5.0 on first use.
 
-Tests use only synthetic credentials. They cover HTTP, startup failures, private import and rotation, and persistence of config and a logical bbolt record after container recreation on the same volume. Proxy tests publish a random port on the host's loopback interface only. Management writes and config preflight run in containers with no external network or published ports. Passing locally does not verify Railway deployment or SSH, real OAuth refresh, or model inference.
+Tests use only synthetic credentials. They cover first login, client key addition and removal, private import and rotation, startup failures, and persistence of config and a logical bbolt record. Tests publish only random host loopback ports; the management and config preflight tests also exercise the image without external networking. Local verification does not test Railway deployment, SSH, real OAuth refresh, or model inference.

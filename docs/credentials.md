@@ -2,7 +2,13 @@
 
 English · [简体中文](credentials.zh-CN.md)
 
-**Provider credentials** let the proxy call models. **Client keys** let applications access your proxy. Import OAuth login files as described below. To add provider API keys or change client keys, edit the configuration privately; you do not need to enable the management dashboard.
+**Admin Key** logs in to the dashboard. **Client keys** let applications call your proxy. **Provider credentials** let the proxy call upstream models. Keep them separate. Add client keys or configure providers in the dashboard, or use SSH for recovery and offline maintenance.
+
+## Change the Admin Key
+
+Sign in at `/management.html`. Under **Config Panel → Access & Authentication → Remote Management**, replace **Management Key** (`management.secret-key`) with a new `openssl rand -hex 32` value. Save and confirm only that change. Sign back in with the new key and verify the old key is rejected. Changing Railway Variables cannot rotate an initialized key.
+
+If you lost the key or your volume predates the dashboard, [enter private maintenance](recovery.md#enter-private-maintenance) and [edit and install a private config copy](#update-config-and-rotate-keys). Set `management.allow-remote: true`, `management.disable-control-panel: false`, `management.disable-auto-update-panel: true`, and set `management.secret-key` to a new random key. Preserve existing client keys, `server.server-id`, and `/data/auths`. Verify login privately before restoring the public route.
 
 ## Set up SSH
 
@@ -134,7 +140,7 @@ INSTALL_CONFIG
 ```
 
 - **Private maintenance instance:** Keep public networking disabled and return to the [maintenance guide](recovery.md) to finish the operation. Do not start the proxy early.
-- **Running proxy:** Replacing the config can **hot-reload keys immediately**, before any restart. Use **Redeploy** with the same volume, confirm provider state remains, and [check access](railway.md#check-access): `200` for the new key, `401` for removed keys, and `404` for management routes and the dashboard. For a port change, use the [cold cutover procedure](recovery.md#change-the-listening-port) instead.
+- **Running proxy:** Replacing the config can **hot-reload keys immediately**, before any restart. Use **Redeploy** with the same volume, confirm provider state remains, and [check access](railway.md#check-access), including the Admin Key if management is enabled. For a port change, use the [cold cutover procedure](recovery.md#change-the-listening-port) instead.
 
 After verification, clean up your staging files and local copy. On failure, retain protected recovery materials. Stale seed values in Railway Variables no longer control persisted keys and can be removed according to your secrets policy.
 
@@ -145,7 +151,7 @@ After verification, clean up your staging files and local copy. On failure, reta
 | Format and identity | `config-version: 8`; preserve the existing `server.server-id`. |
 | Listener | `server.host: ""`; `server.port` matches Railway `PORT`; `server.tls.enable: false`. |
 | Persistent state | `oauth.auth-dir: /data/auths`; enable `server.kv-store` at `/data/auths/kv.db`. |
-| Client authentication | `access.api-keys` is a nonempty key list; `oauth.providers.aistudio.ws-auth: true`. |
-| Management and dashboard | `management.allow-remote: false`, `management.secret-key: ""`, `management.disable-control-panel: true`. |
+| Client authentication | `access.api-keys` may be empty (proxy requests then return `401`); keep `oauth.providers.aistudio.ws-auth: true`. |
+| Management and dashboard | For Web login, use `management.allow-remote: true`, `management.disable-control-panel: false`, and a separate `management.secret-key` (32–72 printable ASCII characters without spaces, or the existing bcrypt hash). Keep `management.disable-auto-update-panel: true` to use the bundled panel. Older volumes with management disabled do not change automatically. |
 
 Use v8 fields only. Do not use explicit YAML tags, aliases, merge keys, duplicate keys, or legacy fields such as top-level `ws-auth`. If an older volume lacks `oauth.providers.aistudio.ws-auth: true`, add it in a [private maintenance deployment](recovery.md#enter-private-maintenance) before starting the upgraded proxy.

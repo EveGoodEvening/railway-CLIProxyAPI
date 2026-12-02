@@ -2,7 +2,7 @@
 
 English · [简体中文](recovery.zh-CN.md)
 
-Treat `/data/config.yaml` and the entire `/data/auths/` directory as one unit. Back up and restore client keys, service identity, OAuth files, and bbolt KV together. **A Railway deployment rollback does not roll back volume data.**
+Treat `/data/config.yaml` and the entire `/data/auths/` directory as one unit. Back up and restore the Admin Key hash, client keys, service identity, OAuth files, and bbolt KV together. **A Railway deployment rollback does not roll back volume data.**
 
 ## Create a backup
 
@@ -39,7 +39,7 @@ Both checks must succeed: the database must be structurally intact and contain t
 
 When writes to the source volume have stopped, the target volume is empty, and the [target instance is in private maintenance](#enter-private-maintenance), use `scp -rp` to copy the complete matching `auths/` directory to the target's `/data/`. Include hidden files and KV, keep directories at `0700` and private files at `0600`, and do not include symlinks.
 
-Use `config.yaml` from the same backup as your local copy. Migrate it to the [required v8 config](credentials.md#required-config), then [run preflight and install it](credentials.md#run-a-local-preflight). If credentials exist but you cannot find the matching config, find a backup rather than reinitializing with `PROXY_API_KEY`. Match `PORT` to the final config, then [verify privately](#verify-privately-and-restore-public-access).
+Use `config.yaml` from the same backup as your local copy. Migrate it to the [required v8 config](credentials.md#required-config), then [run preflight and install it](credentials.md#run-a-local-preflight). If credentials exist but you cannot find the matching config, find a backup rather than reinitializing the volume. Match `PORT` to the final config, then [verify privately](#verify-privately-and-restore-public-access).
 
 ## Change the listening port
 
@@ -57,7 +57,7 @@ Keep `8317` unless you need to change it. To change it, [enter private maintenan
 ssh -o ExitOnForwardFailure=yes -N -L "127.0.0.1:18880:127.0.0.1:$candidate_port" "$ssh_target"
 ```
 
-3. In another terminal, set `base_url=http://127.0.0.1:18880` and [check access](railway.md#check-access). Expect `200` for the health probe and the valid client key, `401` with no key and with each revoked key, and `404` for management and dashboard routes. Check provider credentials separately; a healthy proxy does not prove provider readiness.
+3. In another terminal, set `base_url=http://127.0.0.1:18880` and [check access](railway.md#check-access). Verify the health probe, client keys, rejection of revoked keys, and dashboard login if enabled. Check provider credentials separately; a healthy proxy does not prove provider readiness.
 4. After a snapshot restore, also confirm that the running instance opened the correct KV database. Run this read-only lock check over SSH. With no other writer, expect exit code **42** (the proxy holds the lock) and no `local kv store open failed` in startup logs. The lock does not replace the offline bbolt contents check.
 
 ```bash
@@ -68,4 +68,4 @@ ssh "$ssh_target" 'flock -n -E 42 9 9</data/auths/kv.db'
 
 ## Upgrade
 
-Back up the entire volume, update the explicit upstream tag and digest, and rerun [local image verification](railway.md#verify-locally). Do not let an older binary read data that may have been migrated. To downgrade, restore a backup matching the older version.
+Back up the entire volume, update the upstream source and image pins, and rerun [local image verification](railway.md#verify-locally). Do not let an older binary read data that may have been migrated. To downgrade, restore a backup matching the older version.

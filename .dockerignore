@@ -3,3 +3,4 @@
 !docker/
 docker/**
 !docker/bootstrap.py
+!docker/require-client-auth.patch

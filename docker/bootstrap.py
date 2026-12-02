@@ -20,6 +20,7 @@ CONFIG = DATA / "config.yaml"
 AUTH = DATA / "auths"
 KV = AUTH / "kv.db"
 EXAMPLE_KEYS = {f"your-api-key-{i}" for i in range(1, 4)}
+BCRYPT_HASH = re.compile(r"\$2[aby]\$(?:0[4-9]|[12][0-9]|3[01])\$[./A-Za-z0-9]{53}")
 STORE_SELECTORS = ("HOME_JWT", "PGSTORE_DSN", "GITSTORE_GIT_URL", "OBJECTSTORE_ENDPOINT")
 
 
@@ -68,6 +69,11 @@ def valid_key(key):
     )
 
 
+def valid_admin_key(key):
+    return (isinstance(key, str) and re.fullmatch(r"[!-~]{32,72}", key)
+            and "${{" not in key and not BCRYPT_HASH.fullmatch(key))
+
+
 def validate(path, port):
     try:
         cfg = yaml.load(path.read_text(encoding="utf-8"), Loader=ConfigLoader)
@@ -97,12 +103,16 @@ def validate(path, port):
     studio = providers.get("aistudio", {}) if isinstance(providers, dict) else {}
     require(isinstance(studio, dict) and studio.get("ws-auth") is True,
             "oauth.providers.aistudio.ws-auth must be true")
-    keys = section(cfg, "access").get("api-keys")
-    require(isinstance(keys, list) and bool(keys) and all(map(valid_key, keys)),
-            "access.api-keys must contain usable non-example keys")
+    access = cfg.get("access", {})
+    require(isinstance(access, dict), "expected v8 access mapping")
+    keys = access.get("api-keys", [])
+    require(isinstance(keys, list) and all(map(valid_key, keys)),
+            "access.api-keys must be a list of usable non-example keys")
     mgmt = section(cfg, "management")
-    require(mgmt.get("allow-remote") is False and mgmt.get("secret-key") == ""
-            and mgmt.get("disable-control-panel") is True, "management API and panel must be disabled")
+    secret = mgmt.get("secret-key", "")
+    require((secret == "" and mgmt.get("allow-remote", False) is False)
+            or valid_admin_key(secret) or (isinstance(secret, str) and BCRYPT_HASH.fullmatch(secret)),
+            "management.secret-key must be a usable Admin Key or bcrypt hash unless remote management is off")
 
 
 def runtime_port():
@@ -156,8 +166,11 @@ def seed(port, key):
             "host": "", "port": port, "tls": {"enable": False},
             "kv-store": {"disabled": False, "path": str(KV)}, "discovery": {"enabled": False},
         },
-        "management": {"allow-remote": False, "secret-key": "", "disable-control-panel": True},
-        "access": {"api-keys": [key]},
+        "management": {
+            "allow-remote": True, "secret-key": key,
+            "disable-control-panel": False, "disable-auto-update-panel": True,
+        },
+        "access": {"api-keys": []},
         "oauth": {"auth-dir": str(AUTH), "providers": {"aistudio": {"ws-auth": True}}},
         "observability": {"logs": {"debug": False, "logging-to-file": False, "request-log": False},
                           "pprof": {"enable": False}},
@@ -196,16 +209,16 @@ def bootstrap(port):
         private_file(KV)
         os.close(os.open(KV, os.O_RDWR | os.O_NOFOLLOW))
     if not exists:
-        key = os.environ.get("PROXY_API_KEY", "")
-        require(valid_key(key) and re.fullmatch(r"[!-~]{32,}", key),
-                "first boot requires a non-example PROXY_API_KEY of at least 32 printable ASCII characters without spaces")
+        key = os.environ.get("ADMIN_KEY", "")
+        require(valid_admin_key(key),
+                "first boot requires an ADMIN_KEY of 32 to 72 printable ASCII characters without spaces")
     probe(DATA)
     AUTH.mkdir(mode=0o700, exist_ok=True)
     probe(AUTH)
     if not exists:
         seed(port, key)
     os.chdir(APP)
-    os.environ.pop("PROXY_API_KEY", None)
+    os.environ.pop("ADMIN_KEY", None)
     os.execv(BINARY, [str(BINARY), "-config", str(CONFIG)])
 
 

@@ -4,13 +4,13 @@ English · [简体中文](README.zh-CN.md)
 
 [![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/qJGoZh?referralCode=0zxsdD&utm_medium=integration&utm_source=template&utm_campaign=generic)
 
-Deploy an OpenAI-compatible model proxy on Railway with one service and one persistent volume. Only the proxy API and health check are public; the management API and dashboard are disabled. The [Dockerfile](Dockerfile) pins upstream CLIProxyAPI **v8.1.11** by digest.
+Deploy an OpenAI-compatible model proxy on Railway with one service, one persistent volume, and a Web management panel. The image uses CLIProxyAPI **v8.1.11** and Management Center **v1.29.3**.
 
-Use the button above to deploy from the Railway template, then skip to [Connect a client](#connect-a-client). To deploy manually from GitHub, follow the steps below.
+In the template, keep the generated `ADMIN_KEY` or replace it with your own. If the template does not yet list `ADMIN_KEY`, use manual deployment below.
 
 ## Manual deployment
 
-In your Railway project, create a service from **GitHub** and select this repository and the intended branch. Do not select the upstream Docker image directly; it does not include this repository's startup checks. Generate a client key with a password manager or `openssl rand -hex 32`, then configure the service before the first **Deploy**:
+In your Railway project, create a service from **GitHub** and select this repository and the intended branch. Do not select the upstream Docker image directly; it does not include this repository's startup and authentication safeguards. Generate an Admin Key with `openssl rand -hex 32`, then configure the service before the first **Deploy**:
 
 | Railway setting | Value |
 | --- | --- |
@@ -18,23 +18,24 @@ In your Railway project, create a service from **GitHub** and select this reposi
 | Build | Set Root Directory to `/` to use the root `Dockerfile` automatically. Leave Build Command blank. |
 | Start Command / Pre-deploy Command | Leave both blank. |
 | Volume | Choose Attach Volume and set Mount Path to `/data`. |
-| Variables | Set `PORT=8317` and `PROXY_API_KEY` to the key you generated. |
+| Variables | Set `PORT=8317` and `ADMIN_KEY` to the key you generated. No client key required. |
 | Public Networking | Enable HTTP only. Choose Generate Domain and set Target Port to `8317`. Do not expose TCP Proxy or OAuth callback ports. |
 | Healthcheck | Set Path to `/healthz` and Timeout to `300` seconds. |
 | Restart Policy | On Failure, with Max Retries set to `10`. |
 
-`PROXY_API_KEY` seeds the configuration on first startup only. After that, configuration and credentials live on `/data`; changing Railway variables does not rotate existing keys. Redeploying with the same volume causes brief downtime.
+`ADMIN_KEY` is for the initial dashboard login only (32–72 printable ASCII characters without spaces). After initialization, rotate it [in the dashboard](docs/credentials.md#change-the-admin-key), not in Railway Variables. Config and credentials live on `/data`; redeploying with the same volume causes brief downtime.
 
 ## Connect a client
 
-1. Copy the generated domain from **Networking**. `https://<domain>/healthz` should return `200`, indicating that the proxy is running.
-2. Before calling a model, use private SSH to [import OAuth credentials](docs/credentials.md#import-oauth-credentials) or [configure a provider API key](docs/credentials.md#update-config-and-rotate-keys). New deployments have no provider credentials.
-3. In an OpenAI-compatible client, set **Base URL** to `https://<domain>/v1` and **API Key** to the client key (initially the value of `PROXY_API_KEY`), not the provider key.
+1. Copy the generated domain from **Networking** and the `ADMIN_KEY` value from **Variables**. Open `https://<domain>/management.html` and sign in with that key.
+2. In **Config Panel → Common → Client API Keys (`access.api-keys`)**, add or generate a separate client key. Save and confirm the change.
+3. Configure an upstream provider in **AI Providers**, or [import OAuth credentials](docs/credentials.md#import-oauth-credentials). Fresh deployments have no provider credentials.
+4. In your OpenAI-compatible client, set **Base URL** to `https://<domain>/v1` and **API Key** to the key from step 2. Do not use the Admin Key or the upstream provider key.
 
-`GET /v1/models` should return `401` without a key and `200` with a valid client key. This checks proxy authorization, not whether a provider can serve inference.
+The proxy denies anonymous requests even before you create the first client key or after you remove the last one. `GET /v1/models` returns `401` without a valid client key; `GET /healthz` returns `200` when the service is listening, not when a provider is ready.
 
 ## More guides
 
 - [Railway deployment reference](docs/railway.md): troubleshoot startup, check access, create a Railway template, and verify the image locally.
-- [Provider credentials and client keys](docs/credentials.md): add accounts, edit configuration, or rotate keys over SSH.
+- [Provider credentials and keys](docs/credentials.md): rotate the Admin Key, import accounts, or update config over SSH.
 - [Backup and recovery](docs/recovery.md): take volume snapshots, restore or migrate data, change the listening port, and upgrade.

@@ -1,0 +1,13 @@
+diff --git a/sdk/access/manager.go b/sdk/access/manager.go
+--- a/sdk/access/manager.go
++++ b/sdk/access/manager.go
+@@ -47,7 +47,8 @@ func (m *Manager) Authenticate(ctx context.Context, r *http.Request) (*Result, *
+ 		return nil, nil
+ 	}
+ 	providers := m.Providers()
+ 	if len(providers) == 0 {
+-		return nil, nil
++		// A new Railway volume has no client API keys. Anonymous inference is never enabled.
++		return nil, NewNoCredentialsError()
+ 	}
+ 

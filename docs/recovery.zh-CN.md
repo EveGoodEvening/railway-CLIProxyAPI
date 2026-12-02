@@ -2,7 +2,7 @@
 
 [English](recovery.md) · 简体中文
 
-`/data/config.yaml` 和整个 `/data/auths/` 是一套状态：客户端密钥、服务 ID、OAuth 文件和 bbolt KV 必须一起备份、一起恢复。**Railway 的 deployment rollback 不会回滚卷数据。**
+`/data/config.yaml` 和整个 `/data/auths/` 是一套状态：管理密钥哈希、客户端密钥、服务 ID、OAuth 文件和 bbolt KV 必须一起备份、一起恢复。**Railway 的 deployment rollback 不会回滚卷数据。**
 
 ## 创建备份
 
@@ -39,7 +39,7 @@ bbolt buckets "$kv_work/kv.db" | grep -Fxq cpa_kv || exit 1
 
 在源卷停写、目标卷为空且[目标实例处于私有维护状态](#进入私有维护部署)时，用 `scp -rp` 将匹配的完整 `auths/` 复制到目标 `/data/`。包含隐藏文件和 KV，目录保持 `0700`、私有文件 `0600`，且无符号链接。
 
-用同一备份的 `config.yaml` 作为本地副本，按 [v8 配置要求](credentials.zh-CN.md#必须保留的配置)迁移、[预检并安装](credentials.zh-CN.md#在本地预检)。若有旧凭据却找不到匹配配置，先找备份，不要用 `PROXY_API_KEY` 重新初始化。按最终配置对齐 `PORT` 后[在私网验收](#私网验收与恢复公网)。
+用同一备份的 `config.yaml` 作为本地副本，按 [v8 配置要求](credentials.zh-CN.md#必须保留的配置)迁移、[预检并安装](credentials.zh-CN.md#在本地预检)。若有旧凭据却找不到匹配配置，先找备份，不要重新初始化卷。按最终配置对齐 `PORT` 后[在私网验收](#私网验收与恢复公网)。
 
 ## 更换监听端口
 
@@ -57,7 +57,7 @@ bbolt buckets "$kv_work/kv.db" | grep -Fxq cpa_kv || exit 1
 ssh -o ExitOnForwardFailure=yes -N -L "127.0.0.1:18880:127.0.0.1:$candidate_port" "$ssh_target"
 ```
 
-3. 另开终端，设 `base_url=http://127.0.0.1:18880`，执行[访问权限检查](railway.zh-CN.md#检查访问权限)。确认健康探针 `200`、有效客户端密钥 `200`、无密钥和每个已撤销密钥 `401`、管理和面板 `404`。核对供应商凭据；健康响应不是供应商就绪证明。
+3. 另开终端，设 `base_url=http://127.0.0.1:18880`，执行[访问权限检查](railway.zh-CN.md#检查访问权限)。核对健康探针、客户端密钥及已撤销密钥被拒绝；如已启用面板，还要验收登录。单独检查供应商凭据；健康响应不是供应商就绪证明。
 4. 快照恢复后还需确认运行实例实际打开了正确的 KV。通过 SSH 执行下面的只读锁探测：在没有其他写者时，退出码应为 **42**（代理持锁），且启动日志没有 `local kv store open failed`。持锁不能替代启动前的 bbolt 内容检查。
 
 ```bash
@@ -68,4 +68,4 @@ ssh "$ssh_target" 'flock -n -E 42 9 9</data/auths/kv.db'
 
 ## 升级版本
 
-先备份整卷，再更新明确的上游 tag 和 digest，重新运行[本地镜像验证](railway.zh-CN.md#本地验证)。不要让旧版程序读取可能已迁移的数据；需要降级时，恢复与旧版本匹配的备份。
+先备份整卷，再更新上游源码和镜像版本锁定，重新运行[本地镜像验证](railway.zh-CN.md#本地验证)。不要让旧版程序读取可能已迁移的数据；需要降级时，恢复与旧版本匹配的备份。

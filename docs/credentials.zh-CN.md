@@ -2,7 +2,13 @@
 
 [English](credentials.md) · 简体中文
 
-先分清要改的是哪一端：**供应商凭据**让代理能调用模型；**客户端密钥**让应用能访问你的代理。OAuth 登录产物按下面的导入步骤处理；供应商 API Key 和客户端密钥都通过私下编辑配置设置，不需要打开管理面板。
+**管理密钥**用于登录面板；**客户端密钥**让应用调用代理；**供应商凭据**让代理调用上游模型。三者不要混用。日常在面板里添加密钥和配置供应商，恢复或离线维护时走 SSH。
+
+## 更换管理密钥
+
+登录 `/management.html`，在 **配置面板 → 接入与认证 → 远程管理** 中，将 **管理密钥**（`management.secret-key`）替换为 `openssl rand -hex 32` 生成的新值，只保存并确认这项更改。用新密钥重新登录，并确认旧密钥被拒绝。修改 Railway Variables 不会轮换已初始化的密钥。
+
+如果忘了管理密钥，或旧卷原本关闭了面板，先[进入私有维护部署](recovery.zh-CN.md#进入私有维护部署)，再[编辑并安装私有配置副本](#更新配置与轮换密钥)。设 `management.allow-remote: true`、`management.disable-control-panel: false`、`management.disable-auto-update-panel: true`，把 `management.secret-key` 换成新生成的随机密钥。保留现有客户端密钥、`server.server-id` 和 `/data/auths`，在私网验收登录后再恢复公网。
 
 ## 准备 SSH 连接
 
@@ -134,7 +140,7 @@ INSTALL_CONFIG
 ```
 
 - **私有维护实例**：保持公网关闭，返回[维护指南](recovery.zh-CN.md)完成对应操作，不要提前启动代理。
-- **运行中的代理**：替换后可能**立即热加载**密钥，并非等到重启才生效。用同一卷 **Redeploy**，确认供应商状态仍在，按[访问检查](railway.zh-CN.md#检查访问权限)验证新密钥 `200`、已移除密钥 `401`、管理接口和面板 `404`。端口变更只走[冷切换流程](recovery.zh-CN.md#更换监听端口)。
+- **运行中的代理**：替换后可能**立即热加载**密钥，并非等到重启才生效。用同一卷 **Redeploy**，确认供应商状态仍在，按[访问检查](railway.zh-CN.md#检查访问权限)验收；启用了管理时也要检查管理密钥。端口变更只走[冷切换流程](recovery.zh-CN.md#更换监听端口)。
 
 验收后清理本次暂存和本地副本；失败时保留受保护的恢复材料。Railway Variables 中的过期种子不控制已保存的密钥，可按秘密管理策略移除。
 
@@ -145,7 +151,7 @@ INSTALL_CONFIG
 | 格式与身份 | `config-version: 8`；保留已有的 `server.server-id` |
 | 监听 | `server.host: ""`，`server.port` 等于 Railway `PORT`，`server.tls.enable: false` |
 | 持久状态 | `oauth.auth-dir: /data/auths`；启用 `server.kv-store`，路径为 `/data/auths/kv.db` |
-| 客户端认证 | `access.api-keys` 为非空密钥列表；`oauth.providers.aistudio.ws-auth: true` |
-| 管理与面板 | `management.allow-remote: false`，`management.secret-key: ""`，`management.disable-control-panel: true` |
+| 客户端认证 | `access.api-keys` 可为空（此时代理请求返回 `401`）；保留 `oauth.providers.aistudio.ws-auth: true` |
+| 管理与面板 | Web 登录需要 `management.allow-remote: true`、`management.disable-control-panel: false`，以及独立的 `management.secret-key`（32–72 个无空格的可打印 ASCII 字符，或现有 bcrypt 哈希）。保留 `management.disable-auto-update-panel: true` 以使用随镜像附带的面板。旧卷关闭管理的设置不会自动改变。 |
 
 只用 v8 字段，不使用显式 YAML 标签、别名、合并键、重复键或旧字段（如根级 `ws-auth`）。旧卷若缺少 `oauth.providers.aistudio.ws-auth: true`，先在[私有维护部署](recovery.zh-CN.md#进入私有维护部署)中补上，再启动新版代理。
