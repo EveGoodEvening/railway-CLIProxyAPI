@@ -29,12 +29,17 @@
 ## Decision log
 
 - D1 — Resume or bootstrap? Options: adopt existing artifacts or create one ledger. Empty checkout and unborn branch (`git ls-files --cached --others --exclude-standard`, `git worktree list`); create this ledger. No artifacts to migrate.
+- D2 — Where to verify? Options: execute local container and static Railway contract checks, or deploy/publish in a live Railway account. Local Docker client and daemon both report `29.9.2`; checkout has no Git remote and `railway` CLI is absent. Use real local image checks, and track live Railway import, deployment and publication separately as external verification/action; do not imply public availability without evidence.
+- D3 — What constitutes a Railway template? Options: GitHub template or legacy `railway.json`, current project IaC, and a Railway-hosted template snapshot. [Platform/reference evidence](evidence/railway.md) shows that the reference button points to a separately created Railway template and that legacy configuration is unavailable for new services. Deliver a deployable service source and exact composer settings; a genuine Railway template URL requires creating it in Railway. Do not copy the obsolete config or present a placeholder Deploy button. Decide whether current IaC adds value in the reviewed plan.
 
 ## Findings and open questions
 
-- Q1 — Open: how Railway provisions or imports templates and volume mounts, and what can be verified without publication. Resolve via reference and platform research.
+- Q1 — Closed via [Railway/reference research](evidence/railway.md): the composer provisions the volume, service variables, healthcheck, and networking; actual import, redeploy, and publication require external Railway state.
 - Q2 — Open: supported upstream image, config and credential paths, headless login, health endpoint and security defaults. Resolve via upstream research.
 
 ## Iteration log
 
 - 1 — Bootstrap tracker and choose independent research on Railway and upstream rather than guessing deployment or persistence; contradictory platform or image contracts change the implementation plan.
+- 2 — Start Railway/reference ([worker](t3-thread://v2/97c551f1-aa14-49f0-a159-f347ef586a04/thread:delegated-task:command%3Amcp%3Ab951cd64-1559-4cd1-ae64-e190252da64c%3Adelegate-task%3Aec95c407-8647-4f31-a9e7-441ee1b92bf5)) and upstream contract research ([worker](t3-thread://v2/97c551f1-aa14-49f0-a159-f347ef586a04/thread:delegated-task:command%3Amcp%3Ab951cd64-1559-4cd1-ae64-e190252da64c%3Adelegate-task%3Ab610a705-851a-43b3-8cb2-d1aae3b38922)) in parallel; output targets `docs/goals/evidence/railway.md`, `docs/goals/evidence/upstream.md`. Docker daemon is reachable for local image gates. Defer plan review until the evidence files exist; unsupported Railway mounts or an incompatible official image would change the design.
+- 3 — Probe official image in scratch Docker state while static research runs, rather than treating image docs as runtime proof. Capture observed path, health, and volume behavior in `docs/goals/evidence/image-spike.md`; inconsistencies or failed reuse require choosing a different image/bootstrap contract.
+- 4 — Accept the platform/reference evidence; reject a legacy-only template because new services cannot use it. If official current IaC can represent everything and be verified locally, consider it as an additional reproducible route in planning.
