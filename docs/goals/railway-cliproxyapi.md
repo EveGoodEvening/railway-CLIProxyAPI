@@ -28,8 +28,9 @@
 | R1 | research | 1–3 | done | [Platform/reference](evidence/railway.md), [upstream](evidence/upstream.md), and [Docker spike](evidence/image-spike.md) establish deployment and persistence contracts |
 | P1 | design | 1–4 | done | [Independent plan review](t3-thread://v2/97c551f1-aa14-49f0-a159-f347ef586a04/thread:delegated-task:command%3Amcp%3Ab951cd64-1559-4cd1-ae64-e190252da64c%3Adelegate-task%3A548b4d6c-5165-4a27-ab08-159f5242fec1) passed @`6f3db36` |
 | I1 | impl | 1–3 | done | Orchestrator ran `make verify`: pinned build, syntax and 6 Docker tests passed; all 4 README Bash examples passed `bash -n` |
-| V1 | review | 1–3 | active | Round 1 @`aa636d1`: [runtime and persistence](t3-thread://v2/97c551f1-aa14-49f0-a159-f347ef586a04/thread:delegated-task:command%3Amcp%3Ab951cd64-1559-4cd1-ae64-e190252da64c%3Adelegate-task%3Aea20602e-7620-48d6-aefc-5e60b3599843), [Railway and operator handoff](t3-thread://v2/97c551f1-aa14-49f0-a159-f347ef586a04/thread:delegated-task:command%3Amcp%3Ab951cd64-1559-4cd1-ae64-e190252da64c%3Adelegate-task%3Ade6c083e-a2e7-48c5-8b74-34a81fd84082); final gates pending |
+| V1 | review | 1–3 | active | Round 2 @`745ddb0`: [runtime](t3-thread://v2/97c551f1-aa14-49f0-a159-f347ef586a04/thread:delegated-task:command%3Amcp%3Ab951cd64-1559-4cd1-ae64-e190252da64c%3Adelegate-task%3A0aaa491c-1aab-44c7-ab72-f9999d9932a8), [Railway operations](t3-thread://v2/97c551f1-aa14-49f0-a159-f347ef586a04/thread:delegated-task:command%3Amcp%3Ab951cd64-1559-4cd1-ae64-e190252da64c%3Adelegate-task%3Ad753e2d6-3e77-42d9-a862-b53cb1a0b6d5); final gates pending |
 | I2 | fix | 1–3 | done | F4–F10 changes implemented; orchestrator `make verify` passes 7 Docker tests, 7 README Bash blocks pass syntax; independent re-review pending |
+| I3 | fix | 3 | active | F10 reopened: fixed diagnostic at the YAML construction boundary with startup and preflight regressions |
 | X1 | review | 4 | blocked | D5: Railway workspace and published source unavailable here; creating, deploying, and sharing changes external state |
 
 ## Decision log
@@ -46,6 +47,7 @@
 - D10 — Plan diff (§§3, 6–7, `F3`): choose real mounted and writable state over directory/metadata-only checks. Reject tmpfs, nested mounts beneath `/data` and symlinks on guarded paths; probe write access in actual config/auth locations and check existing config/KV file writability where applicable. A local mount proves location, not Railway durability. Verify complete auth tree, upstream-written credential, simulated refresh, and stable config/ID across recreation. Back up quiesced config/auth/KV together; document Railway snapshot restoration as staging a replacement volume, then verify auth. Retain all AC; no owned application code exists to keep, rewrite, or revert.
 - D11 — Choose operational corrections and stronger KV evidence rather than accepting the existing README and inode check. [Operator review](t3-thread://v2/97c551f1-aa14-49f0-a159-f347ef586a04/thread:delegated-task:command%3Amcp%3Ab951cd64-1559-4cd1-ae64-e190252da64c%3Adelegate-task%3Ade6c083e-a2e7-48c5-8b74-34a81fd84082) cites Railway's restore, immediately applied network settings and SSH deployment requirements. Keep D9's bounded atomic operator commands; fix F4–F7 within the reviewed design.
 - D12 — Accept the runtime review's public WebSocket/auth validation, secret-source path and upstream parser-log findings; merge its KV concern into F7. Choose guarded upstream auth settings, an out-of-checkout credential example and an isolated upstream preflight for edited configs over reimplementing the provider schema or turning off all runtime diagnostics. See F8–F10. These are fixes within D8–D10; if the pinned binary has no feasible private validation path, bring back evidence before changing the design.
+- D13 — Round 2 confirmed D12's isolated upstream check but found a prior YAML-construction error can escape unredacted. Reject unsupported explicit tags or sanitize the specific constructor failure at the shared config-loader boundary, not just individual call sites or all exceptions. Preserve the upstream preflight and normal production logs. This is the second correction to F10, not a third same-root round; no scope is dropped.
 
 ## Findings and open questions
 
@@ -54,13 +56,13 @@
 - F1 — Replan, closed by D8 and plan review @6f3db36: effective access may become anonymous through key normalization, fallback aliases or late dotenv loading.
 - F2 — Replan, closed by D9 and plan review @6f3db36: proposed public management and bespoke scripts add risk and operational surface; use one private workflow and keep real upstream-write evidence in an isolated fixture.
 - F3 — Replan, closed by D10 and plan review @6f3db36: mount identity, writability and recovery assumptions had uncovered state-loss paths.
-- F4 — Fix, open: restore can serve a revoked snapshot key before rotation. Isolate public routing before applying restore, align `PORT` with the snapshot before startup, and verify old-key rejection privately before re-exposure.
-- F5 — Fix, open: Railway applies networking changes immediately, not with staged service variables. Give ordered port cutover with downtime, and warn that upstream can hot-reload the replacement config before redeploy.
-- F6 — Fix, open: the cold migration recipe omits the running private maintenance deployment required for SSH/SFTP. Document an actionable writer-free staging procedure on the volume; keep the cloud proof external.
-- F7 — Fix, open: inode/mode/lock validation proves KV reopen but not survival of contents. Assert a real durable logical record or stable quiesced bytes under no legitimate cycles writing KV.
-- F8 — Fix, open: pin secure upstream AI Studio WebSocket authorization for generated and edited config; cover the secure unauthenticated response and guarded config.
-- F9 — Fix, open: README credential import should read a private path outside the checkout, not a local unignored `account.json`.
-- F10 — Fix, open: validate software acceptance of operator-edited candidate configs privately, before live atomic replacement; never let a synthetic malformed provider value reach deployment logs. Distinguish wrapper validation from upstream validation.
+- F4 — Fix, closed by Railway round 2 @745ddb0: public routes off before applying the snapshot; port aligned, revoked key removed and rejected privately, KV checked before reopening.
+- F5 — Fix, closed by Railway round 2 @745ddb0: cold cutover stages `PORT`, verifies the new listener before immediate network changes, and documents hot reload and downtime.
+- F6 — Fix, closed by Railway round 2 @745ddb0: documented writer-free maintenance override, mounted volume and private SSH/SFTP by service instance ID; live proof remains X1.
+- F7 — Fix, closed by runtime round 2 @745ddb0: a read-only bbolt transaction reads the same known application-bucket record before and after recreation.
+- F8 — Fix, closed by runtime round 2 @745ddb0: effective v8 WebSocket auth guarded, and unauthenticated `/v1/ws` returns `401`.
+- F9 — Fix, closed by Railway round 2 @745ddb0: credential source example uses a private path outside the checkout.
+- F10 — Fix, reopened by runtime round 2 @745ddb0: isolated upstream parse/digest/redaction passed, but PyYAML can raise a scalar-containing constructor error before isolation; all config validation modes must diagnose malformed YAML without exposing it.
 
 ## Iteration log
 
@@ -77,3 +79,4 @@
 - 11 — Triage Railway/operator review F4–F7 as Fix. The reviewed architecture is unchanged; reject treating syntax and a passing test count as proof of restore safety or KV data. Batch corrections after the independent runtime review so shared files do not race.
 - 12 — Triage runtime round 1 findings as F8–F10 and merge duplicate KV concern into F7. Choose one corrective worker over parallel edits to common tests/README; a pinned upstream validation limitation would trigger a decision review, not a silently dropped gate.
 - 13 — Verify F4–F10 and checkpoint before requesting round 2. Docker proved a logical bbolt record across recreation, secure WebSocket/proxy auth, and redacted isolated preflight. Keep Railway's maintenance and recovery steps in static review scope; live platform remains X1. No Discards to carry forward.
+- 14 — Accept round-2 closure of F4–F9 and keep F10 open on specific exception-path evidence. Choose a narrow shared-loader correction and independent re-review rather than weaken secret-handling criteria. Hosted proof remains X1; no Discards.
