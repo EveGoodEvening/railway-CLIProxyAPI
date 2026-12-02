@@ -13,6 +13,7 @@
 1. A Railway-compatible repository template deploys upstream CLIProxyAPI from this repository, following the applicable conventions of [railway-t3-code](https://github.com/tpkowastaken/railway-t3-code); specify how the public domain, port, and health check work.
 2. Config and authentication state, including credentials refreshed or added by CLIProxyAPI, survive redeploy with the same volume; startup is repeatable and does not replace existing state. Verify with a restart test, not only documentation.
 3. Deployment instructions cover volume setup, secret handling, authentication, and access to the proxy; no real credentials are checked in or exposed by the default deployment. Verify locally without real credentials; cloud publication/deployment is external.
+4. A hosted Railway template can be imported with the documented source, volume, environment, port and health settings and verified against a new deployment; track hosted creation and smoke verification separately from the repository implementation.
 
 ## Plan
 
@@ -22,9 +23,10 @@
 
 | ID | Kind | AC | Status | Evidence |
 | --- | --- | --- | --- | --- |
-| R1 | research | 1–3 | active | Reference, Railway contracts, upstream contracts, and plan pending |
+| R1 | research | 1–3 | done | [Platform/reference](evidence/railway.md), [upstream](evidence/upstream.md), and [Docker spike](evidence/image-spike.md) establish deployment and persistence contracts |
 | I1 | impl | 1–3 | todo | Template, docs, and executable gates |
 | V1 | review | 1–3 | todo | Independent whole-change review and final gates |
+| X1 | review | 4 | blocked | D5: Railway workspace and published source unavailable here; creating, deploying, and sharing changes external state |
 
 ## Decision log
 
@@ -32,11 +34,13 @@
 - D2 — Where to verify? Options: execute local container and static Railway contract checks, or deploy/publish in a live Railway account. Local Docker client and daemon both report `29.9.2`; checkout has no Git remote and `railway` CLI is absent. Use real local image checks, and track live Railway import, deployment and publication separately as external verification/action; do not imply public availability without evidence.
 - D3 — What constitutes a Railway template? Options: GitHub template or legacy `railway.json`, current project IaC, and a Railway-hosted template snapshot. [Platform/reference evidence](evidence/railway.md) shows that the reference button points to a separately created Railway template and that legacy configuration is unavailable for new services. Deliver a deployable service source and exact composer settings; a genuine Railway template URL requires creating it in Railway. Do not copy the obsolete config or present a placeholder Deploy button. Decide whether current IaC adds value in the reviewed plan.
 - D4 — Which deployment base? Options: floating `latest`, source rebuild, and official pinned image. [Tagged upstream source and registry evidence](evidence/upstream.md) support `eceasy/cli-proxy-api:v8.1.11` plus its multiarch index digest; use as design baseline without a source rebuild. Docker verification remains separate.
+- D5 — Clarify AC4 to track hosted acceptance instead of conflating it with a green local build. Alternatives: claim an untested Railway import, or record the external blocker. Choose blocker: checkout has no published remote and no authenticated Railway workspace is available to this task; provisioning/deployment would change external systems. Unblock with a published GitHub source and an authorized Railway workspace, then create the shareable template, import it from scratch, verify public HTTPS/port/health plus same-volume redeploy and report the real URL. Do not equate a shareable URL with marketplace listing.
+- D6 — Health and port contract. [Docker spike](evidence/image-spike.md) observed unauthenticated `GET /healthz` returning 200 with Railway's Host, a listener on `server.port` rather than injected `$PORT`, and survival of config plus app-written synthetic auth after container replacement. Use upstream `/healthz`, explicitly align listener and Railway port, and retain the entire auth tree alongside config. No extra reverse proxy for health; no claim of live OAuth refresh proof.
 
 ## Findings and open questions
 
 - Q1 — Closed via [Railway/reference research](evidence/railway.md): the composer provisions the volume, service variables, healthcheck, and networking; actual import, redeploy, and publication require external Railway state.
-- Q2 — Tagged upstream source, image, and auth paths captured in [upstream research](evidence/upstream.md). Runtime readiness endpoint and actual mount/restart behavior remain open pending the image spike.
+- Q2 — Closed via [tagged source](evidence/upstream.md) and [Docker spike](evidence/image-spike.md). Wrapper-specific bootstrap/auth persistence still needs I1's Docker gate; cloud proof is tracked by X1.
 
 ## Iteration log
 
@@ -45,3 +49,4 @@
 - 3 — Probe official image in scratch Docker state while static research runs, rather than treating image docs as runtime proof. Capture observed path, health, and volume behavior in `docs/goals/evidence/image-spike.md`; inconsistencies or failed reuse require choosing a different image/bootstrap contract.
 - 4 — Accept the platform/reference evidence; reject a legacy-only template because new services cannot use it. If official current IaC can represent everything and be verified locally, consider it as an additional reproducible route in planning.
 - 5 — Delegate concrete plan drafting with both static evidence files as inputs; reject implementing directly from examples because config, remote management, and test contracts need independent review. An image-spike contradiction changes the draft assumptions.
+- 6 — Accept the image spike for the upstream boundary and commit the evidence. Reject copying the T3 health route or assuming upstream consumes Railway's `$PORT`; a deliberate port mismatch must be caught or avoided by the final design.
