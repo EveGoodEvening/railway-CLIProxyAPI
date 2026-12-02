@@ -26,7 +26,7 @@
 | ID | Kind | AC | Status | Evidence |
 | --- | --- | --- | --- | --- |
 | R1 | research | 1–3 | done | [Platform/reference](evidence/railway.md), [upstream](evidence/upstream.md), and [Docker spike](evidence/image-spike.md) establish deployment and persistence contracts |
-| P1 | design | 1–4 | active | [Draft](evidence/implementation-plan.md) awaits independent plan review |
+| P1 | design | 1–4 | active | [Draft](evidence/implementation-plan.md) awaits [independent plan review](t3-thread://v2/97c551f1-aa14-49f0-a159-f347ef586a04/thread:delegated-task:command%3Amcp%3Ab951cd64-1559-4cd1-ae64-e190252da64c%3Adelegate-task%3A46e740d0-9ca6-4380-ad90-63af8e0b3796) of `1bff1b3` |
 | I1 | impl | 1–3 | todo | Template, docs, and executable gates |
 | V1 | review | 1–3 | todo | Independent whole-change review and final gates |
 | X1 | review | 4 | blocked | D5: Railway workspace and published source unavailable here; creating, deploying, and sharing changes external state |
