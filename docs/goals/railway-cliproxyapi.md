@@ -87,7 +87,7 @@
 
 | AC | Outcome | Evidence |
 | --- | --- | --- |
-| 1 | verified locally | Digest-pinned `Dockerfile` builds; [dashboard/composer instructions](../../README.md#railway-dashboard--template-composer) specify `PORT`, HTTP target, HTTPS domain and `/healthz`; Docker tests exercised a nondefault port, unauthenticated health and authorized proxy. |
+| 1 | verified locally | Digest-pinned `Dockerfile` builds; [dashboard settings](../../README.md#首次部署) and [composer instructions](../railway.md#创建-railway-模板) specify `PORT`, HTTP target, HTTPS domain and `/healthz`; Docker tests exercised a nondefault port, unauthenticated health and authorized proxy. |
 | 2 | verified locally | Same-volume container recreation preserved config/ID, synthetic auth files including a simulated refresh, and an exact bbolt record. An isolated final-image fixture proved an upstream v8 credential and config write persisted. No live OAuth was run. |
 | 3 | verified locally | Bootstrap fails closed on bad state; public proxy uses client keys, management APIs/panel stay off, and private upload/rotation and sanitized config preflight tests used synthetic state. README Bash blocks pass syntax; Railway SSH execution itself is X1. |
 | 4 | blocked | D5/X1: accessible published source and an authorized Railway workspace are required to create a real hosted template and verify fresh import, HTTPS, generated secrets and same-volume cloud redeploy. |

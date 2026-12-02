@@ -14,6 +14,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+OPERATOR_GUIDE = (ROOT / "docs" / "credentials.md").read_text(encoding="utf-8")
 IMAGE = os.environ.get("IMAGE", "cliproxyapi-railway:local")
 PORT = 18080
 APP = "/CLIProxyAPI/CLIProxyAPI"
@@ -120,8 +121,7 @@ def config(**sections):
 
 
 def operator_script(name):
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    return readme.split(f"<<'{name}'\n", 1)[1].split(f"\n{name}\n", 1)[0] + "\n"
+    return OPERATOR_GUIDE.split(f"<<'{name}'\n", 1)[1].split(f"\n{name}\n", 1)[0] + "\n"
 
 
 class Deployment(unittest.TestCase):
@@ -221,8 +221,8 @@ class Deployment(unittest.TestCase):
                       data=script, check=check)
 
     def preflight(self, candidate, port=PORT):
-        readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        function = "preflight_config()" + readme.split("```bash\npreflight_config()", 1)[1].split("\nchecked_sha256=", 1)[0]
+        function = "preflight_config()" + OPERATOR_GUIDE.split(
+            "```bash\npreflight_config()", 1)[1].split("\nchecked_sha256=", 1)[0]
         result = subprocess.run(["bash", "-s", "--", IMAGE, str(candidate), str(port)],
                                 input=function + '\npreflight_config "$@"\n',
                                 capture_output=True, text=True, timeout=25)
