@@ -17,13 +17,16 @@
 
 ## Plan
 
-- Tentative, unreviewed: inspect reference and actual upstream, establish deployment and persistence contracts, then implement the smallest operational template and document deployment.
+- Firm candidate, unreviewed: [implementation plan §§1–3, 5–7](evidence/implementation-plan.md): pinned thin image, mounted `/data` for config/auth, first-boot seeding, direct `/healthz`, and exact dashboard/composer recipe with real Docker gates. Spike resolves image identity, listener and UID assumptions.
+- Tentative, unreviewed: [implementation plan §4 and helper/tooling options](evidence/implementation-plan.md): choose the smallest supported operator auth/import/rotation paths and cut duplicated tooling or unnecessary upstream restrictions after review. Keep default management disabled, persistence and secret handling verified.
+- Unknown-until(authorized Railway workspace and accessible published source), unreviewed: actual hosted template import, volume/network/composer behavior and sharing. Trigger blocked by D5/X1; review the handoff recipe locally.
 
 ## Work items
 
 | ID | Kind | AC | Status | Evidence |
 | --- | --- | --- | --- | --- |
 | R1 | research | 1–3 | done | [Platform/reference](evidence/railway.md), [upstream](evidence/upstream.md), and [Docker spike](evidence/image-spike.md) establish deployment and persistence contracts |
+| P1 | design | 1–4 | active | [Draft](evidence/implementation-plan.md) awaits independent plan review |
 | I1 | impl | 1–3 | todo | Template, docs, and executable gates |
 | V1 | review | 1–3 | todo | Independent whole-change review and final gates |
 | X1 | review | 4 | blocked | D5: Railway workspace and published source unavailable here; creating, deploying, and sharing changes external state |
@@ -36,6 +39,7 @@
 - D4 — Which deployment base? Options: floating `latest`, source rebuild, and official pinned image. [Tagged upstream source and registry evidence](evidence/upstream.md) support `eceasy/cli-proxy-api:v8.1.11` plus its multiarch index digest; use as design baseline without a source rebuild. Docker verification remains separate.
 - D5 — Clarify AC4 to track hosted acceptance instead of conflating it with a green local build. Alternatives: claim an untested Railway import, or record the external blocker. Choose blocker: checkout has no published remote and no authenticated Railway workspace is available to this task; provisioning/deployment would change external systems. Unblock with a published GitHub source and an authorized Railway workspace, then create the shareable template, import it from scratch, verify public HTTPS/port/health plus same-volume redeploy and report the real URL. Do not equate a shareable URL with marketplace listing.
 - D6 — Health and port contract. [Docker spike](evidence/image-spike.md) observed unauthenticated `GET /healthz` returning 200 with Railway's Host, a listener on `server.port` rather than injected `$PORT`, and survival of config plus app-written synthetic auth after container replacement. Use upstream `/healthz`, explicitly align listener and Railway port, and retain the entire auth tree alongside config. No extra reverse proxy for health; no claim of live OAuth refresh proof.
+- D7 — Use the [implementation plan](evidence/implementation-plan.md) as the sole plan artifact linked here; it compares bootstrap, persistence, platform definition and access paths. Reconcile confirmed spike details under D6 and request review of remaining assumptions, scope and security before authorizing work.
 
 ## Findings and open questions
 
@@ -50,3 +54,4 @@
 - 4 — Accept the platform/reference evidence; reject a legacy-only template because new services cannot use it. If official current IaC can represent everything and be verified locally, consider it as an additional reproducible route in planning.
 - 5 — Delegate concrete plan drafting with both static evidence files as inputs; reject implementing directly from examples because config, remote management, and test contracts need independent review. An image-spike contradiction changes the draft assumptions.
 - 6 — Accept the image spike for the upstream boundary and commit the evidence. Reject copying the T3 health route or assuming upstream consumes Railway's `$PORT`; a deliberate port mismatch must be caught or avoided by the final design.
+- 7 — Choose PLAN-REVIEW now rather than implement or run another general spike. Infeasible or overbuilt operator/bootstrap requirements should produce an explicit plan diff before implementation.
