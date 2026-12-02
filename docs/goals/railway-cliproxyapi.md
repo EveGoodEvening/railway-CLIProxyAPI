@@ -27,8 +27,8 @@
 | --- | --- | --- | --- | --- |
 | R1 | research | 1–3 | done | [Platform/reference](evidence/railway.md), [upstream](evidence/upstream.md), and [Docker spike](evidence/image-spike.md) establish deployment and persistence contracts |
 | P1 | design | 1–4 | done | [Independent plan review](t3-thread://v2/97c551f1-aa14-49f0-a159-f347ef586a04/thread:delegated-task:command%3Amcp%3Ab951cd64-1559-4cd1-ae64-e190252da64c%3Adelegate-task%3A548b4d6c-5165-4a27-ab08-159f5242fec1) passed @`6f3db36` |
-| I1 | impl | 1–3 | active | Runtime, test and docs form one interdependent slice; target `make verify` |
-| V1 | review | 1–3 | todo | Independent whole-change review and final gates |
+| I1 | impl | 1–3 | done | Orchestrator ran `make verify`: pinned build, syntax and 6 Docker tests passed; all 4 README Bash examples passed `bash -n` |
+| V1 | review | 1–3 | active | Independent whole-change review of green I1 checkpoint, then final gates |
 | X1 | review | 4 | blocked | D5: Railway workspace and published source unavailable here; creating, deploying, and sharing changes external state |
 
 ## Decision log
@@ -63,3 +63,4 @@
 - 7 — Choose PLAN-REVIEW now rather than implement or run another general spike. Infeasible or overbuilt operator/bootstrap requirements should produce an explicit plan diff before implementation.
 - 8 — Replan from independent round 1 rather than implement through startup auth/state gaps. Keep the image, `/data`, `/healthz`, and one-service recipe; use the reviewer-authored amendments recorded as D8–D10. A re-review finding would change only the affected scope.
 - 9 — Plan review passed on D8–D10. Implement one integrated, locally testable slice rather than braid changes to the bootstrap, Docker gate and exact deployment instructions. A failed runtime assumption triggers replan; hosted verification stays X1.
+- 10 — Run local project gates and checkpoint I1: `make verify` passes all six Docker tests; four README Bash blocks pass syntax. Choose whole-change review before finalizing, with parallel independent inspection of runtime/state safety and platform/operator accuracy. A demonstrated mismatch becomes a fix or replan; hosted-only observations stay X1.
