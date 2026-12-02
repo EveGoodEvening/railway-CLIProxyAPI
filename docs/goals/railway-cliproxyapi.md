@@ -29,7 +29,7 @@
 | P1 | design | 1–4 | done | [Independent plan review](t3-thread://v2/97c551f1-aa14-49f0-a159-f347ef586a04/thread:delegated-task:command%3Amcp%3Ab951cd64-1559-4cd1-ae64-e190252da64c%3Adelegate-task%3A548b4d6c-5165-4a27-ab08-159f5242fec1) passed @`6f3db36` |
 | I1 | impl | 1–3 | done | Orchestrator ran `make verify`: pinned build, syntax and 6 Docker tests passed; all 4 README Bash examples passed `bash -n` |
 | V1 | review | 1–3 | active | Round 1 @`aa636d1`: [runtime and persistence](t3-thread://v2/97c551f1-aa14-49f0-a159-f347ef586a04/thread:delegated-task:command%3Amcp%3Ab951cd64-1559-4cd1-ae64-e190252da64c%3Adelegate-task%3Aea20602e-7620-48d6-aefc-5e60b3599843), [Railway and operator handoff](t3-thread://v2/97c551f1-aa14-49f0-a159-f347ef586a04/thread:delegated-task:command%3Amcp%3Ab951cd64-1559-4cd1-ae64-e190252da64c%3Adelegate-task%3Ade6c083e-a2e7-48c5-8b74-34a81fd84082); final gates pending |
-| I2 | fix | 1–3 | active | F4–F10 accepted, one coordinated correction on bootstrap, test and docs |
+| I2 | fix | 1–3 | done | F4–F10 changes implemented; orchestrator `make verify` passes 7 Docker tests, 7 README Bash blocks pass syntax; independent re-review pending |
 | X1 | review | 4 | blocked | D5: Railway workspace and published source unavailable here; creating, deploying, and sharing changes external state |
 
 ## Decision log
@@ -76,3 +76,4 @@
 - 10 — Run local project gates and checkpoint I1: `make verify` passes all six Docker tests; four README Bash blocks pass syntax. Choose whole-change review before finalizing, with parallel independent inspection of runtime/state safety and platform/operator accuracy. A demonstrated mismatch becomes a fix or replan; hosted-only observations stay X1.
 - 11 — Triage Railway/operator review F4–F7 as Fix. The reviewed architecture is unchanged; reject treating syntax and a passing test count as proof of restore safety or KV data. Batch corrections after the independent runtime review so shared files do not race.
 - 12 — Triage runtime round 1 findings as F8–F10 and merge duplicate KV concern into F7. Choose one corrective worker over parallel edits to common tests/README; a pinned upstream validation limitation would trigger a decision review, not a silently dropped gate.
+- 13 — Verify F4–F10 and checkpoint before requesting round 2. Docker proved a logical bbolt record across recreation, secure WebSocket/proxy auth, and redacted isolated preflight. Keep Railway's maintenance and recovery steps in static review scope; live platform remains X1. No Discards to carry forward.

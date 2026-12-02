@@ -1,15 +1,20 @@
 """Seed and validate the Railway volume before replacing PID 1 with CLIProxyAPI."""
 
+import hashlib
+import http.client
 import os
 import re
 import stat
+import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 import yaml
 
 APP = Path("/CLIProxyAPI")
+BINARY = APP / "CLIProxyAPI"
 DATA = Path("/data")
 CONFIG = DATA / "config.yaml"
 AUTH = DATA / "auths"
@@ -69,7 +74,7 @@ def validate(path, port):
     require(isinstance(cfg, dict), "config must be a nonempty v8 mapping")
     require(type(cfg.get("config-version")) is int and cfg["config-version"] == 8,
             "config-version must be 8")
-    require(not cfg.keys() & {"host", "port", "tls", "kv-store", "auth-dir", "remote-management"}
+    require(not cfg.keys() & {"host", "port", "tls", "kv-store", "auth-dir", "remote-management", "ws-auth"}
             and isinstance(cfg.get("api-keys", {}), dict), "legacy deployment fields are unsupported")
 
     def section(parent, name):
@@ -84,7 +89,12 @@ def validate(path, port):
     kv = section(server, "kv-store")
     require(kv.get("path") == str(KV) and kv.get("disabled", False) is False,
             "server.kv-store must be enabled at /data/auths/kv.db")
-    require(section(cfg, "oauth").get("auth-dir") == str(AUTH), "oauth.auth-dir must be /data/auths")
+    oauth = section(cfg, "oauth")
+    require(oauth.get("auth-dir") == str(AUTH), "oauth.auth-dir must be /data/auths")
+    providers = oauth.get("providers", {})
+    studio = providers.get("aistudio", {}) if isinstance(providers, dict) else {}
+    require(isinstance(studio, dict) and studio.get("ws-auth") is True,
+            "oauth.providers.aistudio.ws-auth must be true")
     keys = section(cfg, "access").get("api-keys")
     require(isinstance(keys, list) and bool(keys) and all(map(valid_key, keys)),
             "access.api-keys must contain usable non-example keys")
@@ -104,7 +114,7 @@ def runtime_port():
     return int(port)
 
 
-def require_mount():
+def require_mount(*, scratch=False):
     require(os.environ.get("RAILWAY_VOLUME_MOUNT_PATH", str(DATA)) == str(DATA),
             "Railway volume must be mounted at /data")
     require(stat.S_ISDIR(DATA.lstat().st_mode) if os.path.lexists(DATA) else False,
@@ -116,7 +126,11 @@ def require_mount():
             mountpoint = left.split()[4]
             require(not mountpoint.startswith("/data/"), "nested mounts under /data are unsupported")
             if mountpoint == str(DATA):
-                require(right.split()[0] not in {"tmpfs", "ramfs"}, "/data cannot be a memory filesystem")
+                memory = right.split()[0] in {"tmpfs", "ramfs"}
+                if scratch:
+                    require(memory, "preflight requires a disposable /data memory mount")
+                else:
+                    require(not memory, "/data cannot be a memory filesystem")
                 found = True
     require(found, "/data requires a writable persistent mount")
 
@@ -142,7 +156,7 @@ def seed(port, key):
         },
         "management": {"allow-remote": False, "secret-key": "", "disable-control-panel": True},
         "access": {"api-keys": [key]},
-        "oauth": {"auth-dir": str(AUTH)},
+        "oauth": {"auth-dir": str(AUTH), "providers": {"aistudio": {"ws-auth": True}}},
         "observability": {"logs": {"debug": False, "logging-to-file": False, "request-log": False},
                           "pprof": {"enable": False}},
         "plugins": {"enabled": False},
@@ -188,18 +202,60 @@ def bootstrap(port):
     probe(AUTH)
     if not exists:
         seed(port, key)
-    binary = APP / "CLIProxyAPI"
     os.chdir(APP)
     os.environ.pop("PROXY_API_KEY", None)
-    os.execv(binary, [str(binary), "-config", str(CONFIG)])
+    os.execv(BINARY, [str(BINARY), "-config", str(CONFIG)])
+
+
+def preflight(port, digest):
+    # Called only by the operator's network-none Docker run. Never use live state or env.
+    require_mount(scratch=True)
+    require(not any(DATA.iterdir()), "preflight requires empty /data")
+    data = Path("/candidate.yaml").read_bytes()
+    require(hashlib.sha256(data).hexdigest() == digest, "candidate differs from its submitted hash")
+    with CONFIG.open("xb") as file:
+        file.write(data)
+    validate(CONFIG, port)
+    AUTH.mkdir(mode=0o700)
+
+    # Upstream reports some parser errors with raw values. Suppress only this
+    # disposable child's output; no change to the diagnostics of the real service.
+    with subprocess.Popen([BINARY, "-config", CONFIG], cwd=DATA, env={"HOME": str(DATA), "TMPDIR": "/tmp"},
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as child:
+        deadline = time.monotonic() + 15
+        try:
+            while child.poll() is None and time.monotonic() < deadline:
+                connection = http.client.HTTPConnection("127.0.0.1", port, timeout=1)
+                try:
+                    connection.request("HEAD", "/healthz")
+                    with connection.getresponse() as response:
+                        if response.status == 200:
+                            return
+                except (OSError, http.client.HTTPException):
+                    pass
+                finally:
+                    connection.close()
+                time.sleep(0.1)
+            raise InvalidState("pinned CLIProxyAPI did not accept the candidate in isolated startup")
+        finally:
+            child.terminate()
+            try:
+                child.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                child.kill()
+                child.wait()
 
 
 def main():
     os.umask(0o077)
     try:
         port = runtime_port()
+        args = sys.argv[1:]
+        if len(args) == 2 and args[0] == "preflight":
+            preflight(port, args[1])
+            return
         require_mount()
-        if sys.argv[1:] == ["check-config"]:
+        if args == ["check-config"]:
             # Fixed staging path for the private operator procedure. No writes or server start.
             staging = DATA / ".config-edit"
             mode = staging.lstat().st_mode
