@@ -1,28 +1,30 @@
-# 备份、恢复与离线维护
+# Backup, recovery, and offline maintenance
 
-`/data/config.yaml` 和整个 `/data/auths/` 是一套状态：客户端密钥、服务 ID、OAuth 文件和 bbolt KV 必须一起备份、一起恢复。**Railway 的 deployment rollback 不会回滚卷数据。**
+English · [简体中文](recovery.zh-CN.md)
 
-## 创建备份
+Treat `/data/config.yaml` and the entire `/data/auths/` directory as one unit. Back up and restore client keys, service identity, OAuth files, and bbolt KV together. **A Railway deployment rollback does not roll back volume data.**
 
-1. 安排停机，暂停客户端和自动部署。在 **Deployments → … → Remove** 移除运行中的 **deployment**，不是 service 或 volume；等实例退出，确保卷已停写。
-2. 在附卷服务的 **Backups** 创建手动快照。如果平台要求卷仍挂载，先[启动私有维护实例](#进入私有维护部署)，不要重启代理来创建快照。如果不能在停写时创建快照，不要把运行中快照当作已验证的静止备份。
-3. 确认快照成功后再恢复部署。离线副本也要包含同一时点的 `config.yaml` 和整个 `auths/`（含隐藏文件、KV 和附属文件），不能只拷几个 `.json`。可另存停写时 `auths/kv.db` 的 SHA-256，供恢复时比对。快照和离线副本均按密钥限制访问。
+## Create a backup
 
-## 进入私有维护部署
+1. Schedule downtime and pause clients and automatic deployments. Under **Deployments → … → Remove**, remove the running **deployment**, not the service or volume. Wait for the instance to exit so nothing is writing to the volume.
+2. Create a manual snapshot under **Backups** for the service with the attached volume. If Railway requires the volume to stay mounted, [start a private maintenance instance](#enter-private-maintenance) without restarting the proxy. If you cannot take a snapshot while writes are stopped, do not treat a live snapshot as a verified offline backup.
+3. Verify that the snapshot succeeded before restoring the deployment. An offline copy must likewise include `config.yaml` and the complete `auths/` directory from the same point in time, including hidden files, KV, and related files, not just selected `.json` files. Optionally save the SHA-256 of `auths/kv.db` while writes are stopped for comparison during recovery. Restrict access to snapshots and offline copies as you would for keys.
 
-恢复快照、冷迁移或换端口时，先让卷挂在一个**不启动代理**的实例上。以下操作会停机；Railway [立即应用网络设置](https://docs.railway.com/deployments/staged-changes#caveats)，不会等到部署变量时再切换路由。
+## Enter private maintenance
 
-1. 暂停客户端（包括私网）和自动部署。记录域名及 Target Port，移除 **Public Networking** 中的所有生成域名、自定义域名和 TCP Proxy，关闭经其他服务代理进来的公网入口。从外部确认无路由，再移除当前 deployment 并等它退出。保留服务与卷。
-2. 保留 Dockerfile 来源和 `/data` 挂载。将 **Start Command** 临时设为 `/bin/sleep infinity`，清空 **Healthcheck Path**。核对 **Details → Deploy** 并等实例运行。这里的 [Start Command 会覆盖 ENTRYPOINT](https://docs.railway.com/deployments/start-command#configure-the-start-command)，不运行 bootstrap、配置监视器或 KV 写入进程。
-3. 从服务命令面板选 **Copy Service Instance ID**（不是 Service ID）。用这个 ID 作为 `target` [准备 SSH/SFTP 连接](credentials.md#准备-ssh-连接)，[无需公网域名](https://docs.railway.com/cli/ssh#connect-to-a-service-without-a-public-domain)。通过 SSH 用 `cat /proc/1/cmdline` 确认 PID 1 为 `/bin/sleep infinity`，用 `mountpoint /data` 确认卷已挂载；任一不符就不要操作文件。
+Before restoring a snapshot, migrating to a new volume, or changing the port, mount the volume on an instance that **does not start the proxy**. The following steps cause downtime. Railway [applies networking changes immediately](https://docs.railway.com/deployments/staged-changes#caveats), without waiting for staged variable changes to deploy.
 
-## 从快照恢复
+1. Pause clients (including private ones) and automatic deployments. Record the domains and Target Port. Remove all generated domains, custom domains, and TCP Proxy entries from **Public Networking**, and close any public routes through other services. Verify from outside that there is no route, then remove the current deployment and wait for it to exit. Keep the service and volume.
+2. Keep the Dockerfile source and `/data` mount. Temporarily set **Start Command** to `/bin/sleep infinity` and clear **Healthcheck Path**. Review **Details → Deploy** and wait for the instance to run. The [Start Command overrides ENTRYPOINT](https://docs.railway.com/deployments/start-command#configure-the-start-command), so no bootstrap, config watcher, or KV writer runs.
+3. Choose **Copy Service Instance ID** in the service command palette, not the Service ID. Use that ID as `target` to [set up SSH/SFTP](credentials.md#set-up-ssh) [without a public domain](https://docs.railway.com/cli/ssh#connect-to-a-service-without-a-public-domain). Over SSH, run `cat /proc/1/cmdline` to confirm PID 1 is `/bin/sleep infinity`, and `mountpoint /data` to confirm the volume is mounted. Do not touch the files if either check fails.
 
-**先进入上述私有维护部署，再应用快照。** 快照可能含已经撤销的客户端密钥，不能让恢复后的代理先对外启动。
+## Restore from a snapshot
 
-1. 在同一项目和环境选择 [Backups → Restore](https://docs.railway.com/volumes/backups)。在 **Details** 确认暂存的是挂至 `/data` 的替代卷，Start Command 仍为 `/bin/sleep infinity`，Healthcheck 仍为空，再 **Deploy**。旧卷会解除挂载但保留；不要删除它，不要恢复路由。
-2. 确认实际挂载的是恢复卷，检查 `server.port`、`server.server-id` 和完整 `auths/`。按[私有配置流程](credentials.md#更新配置与轮换密钥)替换快照中的客户端密钥，移除所有已撤销密钥；使 Railway `PORT` 与恢复端口一致。若要换端口，同时修改候选配置。
-3. **启动代理前检查 KV 内容。** 保持卷停写，通过 SFTP 取副本，在本地用 [bbolt v1.5.0](https://github.com/etcd-io/bbolt/tree/v1.5.0/cmd/bbolt) 检查。若未安装工具，可用 Go 1.25+ 执行 `go install go.etcd.io/bbolt/cmd/bbolt@v1.5.0`。
+**Enter private maintenance before applying the snapshot.** A snapshot may contain revoked client keys. Do not let the restored proxy start with public access.
+
+1. In the same project and environment, choose [Backups → Restore](https://docs.railway.com/volumes/backups). In **Details**, confirm the replacement volume is staged at `/data`, Start Command is still `/bin/sleep infinity`, and the health check is still blank. Then choose **Deploy**. The old volume is detached but retained; do not delete it or restore any routes yet.
+2. Confirm that the restored volume is mounted and check `server.port`, `server.server-id`, and the complete `auths/` directory. Follow the [private config procedure](credentials.md#update-config-and-rotate-keys) to replace the snapshot's client keys and remove all revoked keys. Match Railway `PORT` to the restored port. If you are changing ports, update the candidate config as well.
+3. **Check the KV contents before starting the proxy.** Keep writes stopped, retrieve a copy over SFTP, and inspect it locally with [bbolt v1.5.0](https://github.com/etcd-io/bbolt/tree/v1.5.0/cmd/bbolt). If needed, use Go 1.25+ to run `go install go.etcd.io/bbolt/cmd/bbolt@v1.5.0`.
 
 ```bash
 kv_work=$(mktemp -d /tmp/cliproxy-kv-XXXXXXXX) || exit 1
@@ -31,39 +33,39 @@ bbolt check "$kv_work/kv.db" >/dev/null 2>&1 || exit 1
 bbolt buckets "$kv_work/kv.db" | grep -Fxq cpa_kv || exit 1
 ```
 
-两项检查都必须成功：数据库结构完好，且含应用的 `cpa_kv` bucket。有备份时的静止校验值则与副本比对；清理敏感副本。然后[在私网启动并验收](#私网验收与恢复公网)，不要直接恢复域名。
+Both checks must succeed: the database must be structurally intact and contain the application's `cpa_kv` bucket. If you saved an offline checksum at backup time, compare it with the copy. Clean up the sensitive copy, then [start and verify privately](#verify-privately-and-restore-public-access) before restoring domains.
 
-## 冷迁移到新卷
+## Migrate to a new volume offline
 
-在源卷停写、目标卷为空且[目标实例处于私有维护状态](#进入私有维护部署)时，用 `scp -rp` 将匹配的完整 `auths/` 复制到目标 `/data/`。包含隐藏文件和 KV，目录保持 `0700`、私有文件 `0600`，且无符号链接。
+When writes to the source volume have stopped, the target volume is empty, and the [target instance is in private maintenance](#enter-private-maintenance), use `scp -rp` to copy the complete matching `auths/` directory to the target's `/data/`. Include hidden files and KV, keep directories at `0700` and private files at `0600`, and do not include symlinks.
 
-用同一备份的 `config.yaml` 作为本地副本，按 [v8 配置要求](credentials.md#必须保留的配置)迁移、[预检并安装](credentials.md#在本地预检)。若有旧凭据却找不到匹配配置，先找备份，不要用 `PROXY_API_KEY` 重新初始化。按最终配置对齐 `PORT` 后[在私网验收](#私网验收与恢复公网)。
+Use `config.yaml` from the same backup as your local copy. Migrate it to the [required v8 config](credentials.md#required-config), then [run preflight and install it](credentials.md#run-a-local-preflight). If credentials exist but you cannot find the matching config, find a backup rather than reinitializing with `PROXY_API_KEY`. Match `PORT` to the final config, then [verify privately](#verify-privately-and-restore-public-access).
 
-## 更换监听端口
+## Change the listening port
 
-不需要换端口时保持 `8317`。确需更改时，先[进入私有维护部署](#进入私有维护部署)，不要在代理仍监听或公网仍有路由时热切换。
+Keep `8317` unless you need to change it. To change it, [enter private maintenance](#enter-private-maintenance) first. Do not switch ports while the proxy is listening or any public route remains.
 
-1. 将候选 `server.port` 和本地 `candidate_port` 都设为新端口，按[配置流程](credentials.md#更新配置与轮换密钥)预检并替换 `/data/config.yaml`。安装命令的 `env PORT=…` 只对本次校验有效，不修改 Railway Variables。
-2. 在 Railway Variables 暂存新的 `PORT`，然后按下节启动和验证。**Target Port 最后改**，与已验证的监听端口相同。
+1. Set the candidate's `server.port` and your local `candidate_port` to the new port. Follow the [config procedure](credentials.md#update-config-and-rotate-keys) to run preflight and replace `/data/config.yaml`. The install command's `env PORT=…` applies only to that validation; it does not change Railway Variables.
+2. Stage the new `PORT` in Railway Variables, then start and verify as described below. **Change Target Port last**, to match the verified listener.
 
-## 私网验收与恢复公网
+## Verify privately and restore public access
 
-1. 核对卷与 `PORT` 后移除维护 deployment，等它退出。清除 Start Command override（恢复镜像入口），恢复 Healthcheck `/healthz`、Timeout `300` 秒。审核 **Details → Deploy**，连同 `PORT` 一起应用，仍不添加公网路由。
-2. 设 `candidate_port` 为实际监听端口。在本地开一条 SSH 回环隧道并保持连接（示例假定本地 `18880` 空闲）：
+1. Check the volume and `PORT`, remove the maintenance deployment, and wait for it to exit. Clear the Start Command override to restore the image entrypoint. Restore Healthcheck Path `/healthz` and Timeout `300` seconds. Review **Details → Deploy** and apply the changes along with `PORT`, without adding public routes.
+2. Set `candidate_port` to the actual listening port. Open a local SSH loopback tunnel and keep it open. This example assumes local port `18880` is free:
 
 ```bash
 ssh -o ExitOnForwardFailure=yes -N -L "127.0.0.1:18880:127.0.0.1:$candidate_port" "$ssh_target"
 ```
 
-3. 另开终端，设 `base_url=http://127.0.0.1:18880`，执行[访问权限检查](railway.md#检查访问权限)。确认健康探针 `200`、有效客户端密钥 `200`、无密钥和每个已撤销密钥 `401`、管理和面板 `404`。核对供应商凭据；健康响应不是供应商就绪证明。
-4. 快照恢复后还需确认运行实例实际打开了正确的 KV。通过 SSH 执行下面的只读锁探测：在没有其他写者时，退出码应为 **42**（代理持锁），且启动日志没有 `local kv store open failed`。持锁不能替代启动前的 bbolt 内容检查。
+3. In another terminal, set `base_url=http://127.0.0.1:18880` and [check access](railway.md#check-access). Expect `200` for the health probe and the valid client key, `401` with no key and with each revoked key, and `404` for management and dashboard routes. Check provider credentials separately; a healthy proxy does not prove provider readiness.
+4. After a snapshot restore, also confirm that the running instance opened the correct KV database. Run this read-only lock check over SSH. With no other writer, expect exit code **42** (the proxy holds the lock) and no `local kv store open failed` in startup logs. The lock does not replace the offline bbolt contents check.
 
 ```bash
 ssh "$ssh_target" 'flock -n -E 42 9 9</data/auths/kv.db'
 ```
 
-5. 只有私有检查全部通过，才在 **Public Networking** 重建需要的 HTTP 域名，将 **Target Port** 设为已验证的端口，不恢复 TCP Proxy。域名变化时通知客户端。从外部再做一次访问检查，通过后再处置旧卷；若公网复验失败，先撤下路由，再回私有维护部署排查，不删除旧卷或初始化空状态。
+5. Only after all private checks pass, recreate the required HTTP domains under **Public Networking** and set **Target Port** to the verified port. Do not restore TCP Proxy. Notify clients if domains change. Repeat the access checks from outside before retiring the old volume. If public verification fails, remove the routes first, then return to private maintenance to troubleshoot. Do not delete the old volume or initialize empty state.
 
-## 升级版本
+## Upgrade
 
-先备份整卷，再更新明确的上游 tag 和 digest，重新运行[本地镜像验证](railway.md#本地验证)。不要让旧版程序读取可能已迁移的数据；需要降级时，恢复与旧版本匹配的备份。
+Back up the entire volume, update the explicit upstream tag and digest, and rerun [local image verification](railway.md#verify-locally). Do not let an older binary read data that may have been migrated. To downgrade, restore a backup matching the older version.
