@@ -28,7 +28,7 @@
 | R1 | research | 1–3 | done | [Platform/reference](evidence/railway.md), [upstream](evidence/upstream.md), and [Docker spike](evidence/image-spike.md) establish deployment and persistence contracts |
 | P1 | design | 1–4 | done | [Independent plan review](t3-thread://v2/97c551f1-aa14-49f0-a159-f347ef586a04/thread:delegated-task:command%3Amcp%3Ab951cd64-1559-4cd1-ae64-e190252da64c%3Adelegate-task%3A548b4d6c-5165-4a27-ab08-159f5242fec1) passed @`6f3db36` |
 | I1 | impl | 1–3 | done | Orchestrator ran `make verify`: pinned build, syntax and 6 Docker tests passed; all 4 README Bash examples passed `bash -n` |
-| V1 | review | 1–3 | active | Round 2 @`745ddb0`: [runtime](t3-thread://v2/97c551f1-aa14-49f0-a159-f347ef586a04/thread:delegated-task:command%3Amcp%3Ab951cd64-1559-4cd1-ae64-e190252da64c%3Adelegate-task%3A0aaa491c-1aab-44c7-ab72-f9999d9932a8), [Railway operations](t3-thread://v2/97c551f1-aa14-49f0-a159-f347ef586a04/thread:delegated-task:command%3Amcp%3Ab951cd64-1559-4cd1-ae64-e190252da64c%3Adelegate-task%3Ad753e2d6-3e77-42d9-a862-b53cb1a0b6d5); final gates pending |
+| V1 | review | 1–3 | done | [Final whole-change review](t3-thread://v2/97c551f1-aa14-49f0-a159-f347ef586a04/thread:delegated-task:command%3Amcp%3Ab951cd64-1559-4cd1-ae64-e190252da64c%3Adelegate-task%3A87d8283d-6bea-4a14-a18d-0d4d724a79ac) passed @`1a8fa12`; final build/syntax, 8 Docker tests, 7 README Bash syntax blocks, and implementation whitespace gate passed |
 | I2 | fix | 1–3 | done | F4–F9 closed in independent round 2 after local verification; follow-on F10 correction is I3 |
 | I3 | fix | 3 | done | Shared YAML loader rejects explicit tags before construction; orchestrator `make verify` passes 8 Docker tests including three redaction modes; 7 README Bash blocks pass syntax |
 | X1 | review | 4 | blocked | D5: Railway workspace and published source unavailable here; creating, deploying, and sharing changes external state |
@@ -52,7 +52,7 @@
 ## Findings and open questions
 
 - Q1 — Closed via [Railway/reference research](evidence/railway.md): the composer provisions the volume, service variables, healthcheck, and networking; actual import, redeploy, and publication require external Railway state.
-- Q2 — Closed via [tagged source](evidence/upstream.md) and [Docker spike](evidence/image-spike.md). Wrapper-specific bootstrap/auth persistence still needs I1's Docker gate; cloud proof is tracked by X1.
+- Q2 — Closed via [tagged source](evidence/upstream.md), the [Docker spike](evidence/image-spike.md), and final-image Docker acceptance. Cloud proof remains X1.
 - F1 — Replan, closed by D8 and plan review @6f3db36: effective access may become anonymous through key normalization, fallback aliases or late dotenv loading.
 - F2 — Replan, closed by D9 and plan review @6f3db36: proposed public management and bespoke scripts add risk and operational surface; use one private workflow and keep real upstream-write evidence in an isolated fixture.
 - F3 — Replan, closed by D10 and plan review @6f3db36: mount identity, writability and recovery assumptions had uncovered state-loss paths.
@@ -62,7 +62,7 @@
 - F7 — Fix, closed by runtime round 2 @745ddb0: a read-only bbolt transaction reads the same known application-bucket record before and after recreation.
 - F8 — Fix, closed by runtime round 2 @745ddb0: effective v8 WebSocket auth guarded, and unauthenticated `/v1/ws` returns `401`.
 - F9 — Fix, closed by Railway round 2 @745ddb0: credential source example uses a private path outside the checkout.
-- F10 — Fix, reopened by runtime round 2 @745ddb0: isolated upstream parse/digest/redaction passed, but PyYAML can raise a scalar-containing constructor error before isolation; all config validation modes must diagnose malformed YAML without exposing it.
+- F10 — Fix, closed by final whole-change round 3 @1a8fa12: explicit tags rejected before construction; startup, check-config and isolated preflight all reject without outputting synthetic secrets or replacing persisted config. Upstream isolated parse and digest checks remain intact.
 
 ## Iteration log
 
@@ -81,3 +81,15 @@
 - 13 — Verify F4–F10 and checkpoint before requesting round 2. Docker proved a logical bbolt record across recreation, secure WebSocket/proxy auth, and redacted isolated preflight. Keep Railway's maintenance and recovery steps in static review scope; live platform remains X1. No Discards to carry forward.
 - 14 — Accept round-2 closure of F4–F9 and keep F10 open on specific exception-path evidence. Choose a narrow shared-loader correction and independent re-review rather than weaken secret-handling criteria. Hosted proof remains X1; no Discards.
 - 15 — Checkpoint the YAML diagnostic correction with the full local gate green. Request one independent whole-change reviewer (only one narrow runtime path changed since the two-way round 2); any material finding must be triaged before final rerun. No Discards.
+- 16 — Final whole-change review converged with no new findings or reopened Discards. Reran final project gates on `1a8fa12` after the last implementation change. Record verified AC1–3 and D5/X1 as the sole external blocker; no source or cloud publication performed.
+
+## Final gate evidence
+
+| AC | Outcome | Evidence |
+| --- | --- | --- |
+| 1 | verified locally | Digest-pinned `Dockerfile` builds; [dashboard/composer instructions](../../README.md#railway-dashboard--template-composer) specify `PORT`, HTTP target, HTTPS domain and `/healthz`; Docker tests exercised a nondefault port, unauthenticated health and authorized proxy. |
+| 2 | verified locally | Same-volume container recreation preserved config/ID, synthetic auth files including a simulated refresh, and an exact bbolt record. An isolated final-image fixture proved an upstream v8 credential and config write persisted. No live OAuth was run. |
+| 3 | verified locally | Bootstrap fails closed on bad state; public proxy uses client keys, management APIs/panel stay off, and private upload/rotation and sanitized config preflight tests used synthetic state. README Bash blocks pass syntax; Railway SSH execution itself is X1. |
+| 4 | blocked | D5/X1: accessible published source and an authorized Railway workspace are required to create a real hosted template and verify fresh import, HTTPS, generated secrets and same-volume cloud redeploy. |
+
+Final rerun: `make verify` (Python syntax, image build, eight Docker tests); `bash -n` on all seven README Bash blocks; `git diff --check a6088c1 HEAD -- <implementation paths>`; all passed. No dropped, weakened, superseded or invalidated AC/work items, open Fix/Replan findings, or unrecorded plan triggers.
