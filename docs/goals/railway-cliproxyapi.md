@@ -17,8 +17,8 @@
 
 ## Plan
 
-- Firm candidate, unreviewed: [implementation plan §§1–3, 5–7](evidence/implementation-plan.md): pinned thin image, mounted `/data` for config/auth, first-boot seeding, direct `/healthz`, and exact dashboard/composer recipe with real Docker gates. Spike resolves image identity, listener and UID assumptions.
-- Tentative, unreviewed: [implementation plan §4 and helper/tooling options](evidence/implementation-plan.md): choose the smallest supported operator auth/import/rotation paths and cut duplicated tooling or unnecessary upstream restrictions after review. Keep default management disabled, persistence and secret handling verified.
+- Firm, unreviewed: [implementation plan §§1–3, 5–7](evidence/implementation-plan.md) amended by D8–D10; the ledger diff below overrides conflicting original text. Pinned thin image, seed-once `/data`, direct `/healthz`, Docker gates, dashboard and composer recipe. Use the reviewed pin and Python/PyYAML helper; no always-on `-local-model`.
+- Firm, unreviewed: private-only operator workflow as specified in D9, superseding draft §4 and any optional public management variable in §5. Isolated upstream-only management fixture verifies v8 persistence, not a feature of the deployed entrypoint.
 - Unknown-until(authorized Railway workspace and accessible published source), unreviewed: actual hosted template import, volume/network/composer behavior and sharing. Trigger blocked by D5/X1; review the handoff recipe locally.
 
 ## Work items
@@ -26,7 +26,7 @@
 | ID | Kind | AC | Status | Evidence |
 | --- | --- | --- | --- | --- |
 | R1 | research | 1–3 | done | [Platform/reference](evidence/railway.md), [upstream](evidence/upstream.md), and [Docker spike](evidence/image-spike.md) establish deployment and persistence contracts |
-| P1 | design | 1–4 | active | [Draft](evidence/implementation-plan.md) awaits [independent plan review](t3-thread://v2/97c551f1-aa14-49f0-a159-f347ef586a04/thread:delegated-task:command%3Amcp%3Ab951cd64-1559-4cd1-ae64-e190252da64c%3Adelegate-task%3A46e740d0-9ca6-4380-ad90-63af8e0b3796) of `1bff1b3` |
+| P1 | design | 1–4 | active | Round 1 amendments in D8–D10; review of this ledger diff pending |
 | I1 | impl | 1–3 | todo | Template, docs, and executable gates |
 | V1 | review | 1–3 | todo | Independent whole-change review and final gates |
 | X1 | review | 4 | blocked | D5: Railway workspace and published source unavailable here; creating, deploying, and sharing changes external state |
@@ -40,11 +40,17 @@
 - D5 — Clarify AC4 to track hosted acceptance instead of conflating it with a green local build. Alternatives: claim an untested Railway import, or record the external blocker. Choose blocker: checkout has no published remote and no authenticated Railway workspace is available to this task; provisioning/deployment would change external systems. Unblock with a published GitHub source and an authorized Railway workspace, then create the shareable template, import it from scratch, verify public HTTPS/port/health plus same-volume redeploy and report the real URL. Do not equate a shareable URL with marketplace listing.
 - D6 — Health and port contract. [Docker spike](evidence/image-spike.md) observed unauthenticated `GET /healthz` returning 200 with Railway's Host, a listener on `server.port` rather than injected `$PORT`, and survival of config plus app-written synthetic auth after container replacement. Use upstream `/healthz`, explicitly align listener and Railway port, and retain the entire auth tree alongside config. No extra reverse proxy for health; no claim of live OAuth refresh proof.
 - D7 — Use the [implementation plan](evidence/implementation-plan.md) as the sole plan artifact linked here; it compares bootstrap, persistence, platform definition and access paths. Reconcile confirmed spike details under D6 and request review of remaining assumptions, scope and security before authorizing work.
+- D8 — Plan diff (§§2–3, L3/L4/L6, `F1`): choose explicit v8 effective-field validation over trusting parsed YAML shape. Reject duplicate keys, aliases/merges and legacy spellings that affect guarded fields; enforce effective non-blank/non-example client keys, control panel and management off, plaintext all-interface listener with matching port, exact `/data/auths` and enabled `/data/auths/kv.db`. Guard against applicable store/Home and management env overrides (including supported lowercase aliases) and reject `/CLIProxyAPI/.env` before upstream can load it. Leave unrelated provider schema to upstream. Add whitespace-key, legacy/ambiguous config and dotenv regression cases. This is a startup contract, not an access boundary against an authorized administrator editing live files.
+- D9 — Plan diff (§§4–5, L7–L8, `F2`): choose one supported private Railway SSH/SFTP workflow over public management opt-in and separate bespoke import/rotation programs. Remove the `REMOTE_MANAGEMENT_KEY` input and always-on `-local-model`; let upstream use its normal catalog behavior. Document private non-JSON staging, atomic no-clobber credential install on the volume, protected validated config replacement, and an auth check after redeploy/rotation. A small read-only check command reusing the bootstrap validator is acceptable where needed, not a second bootstrap or editor. Continue proving an app-initiated fake credential upload and harmless v8 config write in a separate loopback-only upstream fixture from the same final image with provider egress blocked. Assert both survive recreation; proxy rotation in the deployed workflow instead exercises the private config edit + recreation. The spike's legacy write does not prove a v8 write. Omit unverified IaC/legacy config.
+- D10 — Plan diff (§§3, 6–7, `F3`): choose real mounted and writable state over directory/metadata-only checks. Reject tmpfs, nested mounts beneath `/data` and symlinks on guarded paths; probe write access in actual config/auth locations and check existing config/KV file writability where applicable. A local mount proves location, not Railway durability. Verify complete auth tree, upstream-written credential, simulated refresh, and stable config/ID across recreation. Back up quiesced config/auth/KV together; document Railway snapshot restoration as staging a replacement volume, then verify auth. Retain all AC; no owned application code exists to keep, rewrite, or revert.
 
 ## Findings and open questions
 
 - Q1 — Closed via [Railway/reference research](evidence/railway.md): the composer provisions the volume, service variables, healthcheck, and networking; actual import, redeploy, and publication require external Railway state.
 - Q2 — Closed via [tagged source](evidence/upstream.md) and [Docker spike](evidence/image-spike.md). Wrapper-specific bootstrap/auth persistence still needs I1's Docker gate; cloud proof is tracked by X1.
+- F1 — Replan, addressed in D8 pending plan re-review: effective access may become anonymous through key normalization, fallback aliases or late dotenv loading.
+- F2 — Replan, addressed in D9 pending plan re-review: proposed public management and bespoke scripts add risk and operational surface; use one private workflow and keep real upstream-write evidence in an isolated fixture.
+- F3 — Replan, addressed in D10 pending plan re-review: mount identity, writability and recovery assumptions had uncovered state-loss paths.
 
 ## Iteration log
 
@@ -55,3 +61,4 @@
 - 5 — Delegate concrete plan drafting with both static evidence files as inputs; reject implementing directly from examples because config, remote management, and test contracts need independent review. An image-spike contradiction changes the draft assumptions.
 - 6 — Accept the image spike for the upstream boundary and commit the evidence. Reject copying the T3 health route or assuming upstream consumes Railway's `$PORT`; a deliberate port mismatch must be caught or avoided by the final design.
 - 7 — Choose PLAN-REVIEW now rather than implement or run another general spike. Infeasible or overbuilt operator/bootstrap requirements should produce an explicit plan diff before implementation.
+- 8 — Replan from independent round 1 rather than implement through startup auth/state gaps. Keep the image, `/data`, `/healthz`, and one-service recipe; use the reviewer-authored amendments recorded as D8–D10. A re-review finding would change only the affected scope.
