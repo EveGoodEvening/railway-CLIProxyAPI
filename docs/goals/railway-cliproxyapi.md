@@ -17,17 +17,17 @@
 
 ## Plan
 
-- Firm, unreviewed: [implementation plan §§1–3, 5–7](evidence/implementation-plan.md) amended by D8–D10; the ledger diff below overrides conflicting original text. Pinned thin image, seed-once `/data`, direct `/healthz`, Docker gates, dashboard and composer recipe. Use the reviewed pin and Python/PyYAML helper; no always-on `-local-model`.
-- Firm, unreviewed: private-only operator workflow as specified in D9, superseding draft §4 and any optional public management variable in §5. Isolated upstream-only management fixture verifies v8 persistence, not a feature of the deployed entrypoint.
-- Unknown-until(authorized Railway workspace and accessible published source), unreviewed: actual hosted template import, volume/network/composer behavior and sharing. Trigger blocked by D5/X1; review the handoff recipe locally.
+- Firm, reviewed @6f3db36: [implementation plan §§1–3, 5–7](evidence/implementation-plan.md) amended by D8–D10; the ledger diff below overrides conflicting original text. Pinned thin image, seed-once `/data`, direct `/healthz`, Docker gates, dashboard and composer recipe. Use the reviewed pin and Python/PyYAML helper; no always-on `-local-model`.
+- Firm, reviewed @6f3db36: private-only operator workflow as specified in D9, superseding draft §4 and any optional public management variable in §5. Isolated upstream-only management fixture verifies v8 persistence, not a feature of the deployed entrypoint.
+- Unknown-until(authorized Railway workspace and accessible published source), reviewed @6f3db36: actual hosted template import, volume/network/composer behavior and sharing. Trigger blocked by D5/X1; review the handoff recipe locally.
 
 ## Work items
 
 | ID | Kind | AC | Status | Evidence |
 | --- | --- | --- | --- | --- |
 | R1 | research | 1–3 | done | [Platform/reference](evidence/railway.md), [upstream](evidence/upstream.md), and [Docker spike](evidence/image-spike.md) establish deployment and persistence contracts |
-| P1 | design | 1–4 | active | Round 1 amendments in D8–D10; review of this ledger diff pending |
-| I1 | impl | 1–3 | todo | Template, docs, and executable gates |
+| P1 | design | 1–4 | done | [Independent plan review](t3-thread://v2/97c551f1-aa14-49f0-a159-f347ef586a04/thread:delegated-task:command%3Amcp%3Ab951cd64-1559-4cd1-ae64-e190252da64c%3Adelegate-task%3A548b4d6c-5165-4a27-ab08-159f5242fec1) passed @`6f3db36` |
+| I1 | impl | 1–3 | active | Runtime, test and docs form one interdependent slice; target `make verify` |
 | V1 | review | 1–3 | todo | Independent whole-change review and final gates |
 | X1 | review | 4 | blocked | D5: Railway workspace and published source unavailable here; creating, deploying, and sharing changes external state |
 
@@ -48,9 +48,9 @@
 
 - Q1 — Closed via [Railway/reference research](evidence/railway.md): the composer provisions the volume, service variables, healthcheck, and networking; actual import, redeploy, and publication require external Railway state.
 - Q2 — Closed via [tagged source](evidence/upstream.md) and [Docker spike](evidence/image-spike.md). Wrapper-specific bootstrap/auth persistence still needs I1's Docker gate; cloud proof is tracked by X1.
-- F1 — Replan, addressed in D8 pending plan re-review: effective access may become anonymous through key normalization, fallback aliases or late dotenv loading.
-- F2 — Replan, addressed in D9 pending plan re-review: proposed public management and bespoke scripts add risk and operational surface; use one private workflow and keep real upstream-write evidence in an isolated fixture.
-- F3 — Replan, addressed in D10 pending plan re-review: mount identity, writability and recovery assumptions had uncovered state-loss paths.
+- F1 — Replan, closed by D8 and plan review @6f3db36: effective access may become anonymous through key normalization, fallback aliases or late dotenv loading.
+- F2 — Replan, closed by D9 and plan review @6f3db36: proposed public management and bespoke scripts add risk and operational surface; use one private workflow and keep real upstream-write evidence in an isolated fixture.
+- F3 — Replan, closed by D10 and plan review @6f3db36: mount identity, writability and recovery assumptions had uncovered state-loss paths.
 
 ## Iteration log
 
@@ -62,3 +62,4 @@
 - 6 — Accept the image spike for the upstream boundary and commit the evidence. Reject copying the T3 health route or assuming upstream consumes Railway's `$PORT`; a deliberate port mismatch must be caught or avoided by the final design.
 - 7 — Choose PLAN-REVIEW now rather than implement or run another general spike. Infeasible or overbuilt operator/bootstrap requirements should produce an explicit plan diff before implementation.
 - 8 — Replan from independent round 1 rather than implement through startup auth/state gaps. Keep the image, `/data`, `/healthz`, and one-service recipe; use the reviewer-authored amendments recorded as D8–D10. A re-review finding would change only the affected scope.
+- 9 — Plan review passed on D8–D10. Implement one integrated, locally testable slice rather than braid changes to the bootstrap, Docker gate and exact deployment instructions. A failed runtime assumption triggers replan; hosted verification stays X1.
