@@ -1,10 +1,12 @@
 # CLIProxyAPI on Railway
 
+[![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/qJGoZh?referralCode=0zxsdD&utm_medium=integration&utm_source=template&utm_campaign=generic)
+
 在 Railway 上部署一个兼容 OpenAI 的模型代理：一个服务、一个持久卷，公网提供代理 API 和健康检查，不开放管理 API 或面板。[Dockerfile](Dockerfile) 按 digest 锁定上游 CLIProxyAPI **v8.1.11**。
 
-本仓库支持从 GitHub 手动部署。尚未创建、发布或实测 Railway 托管模板，没有一键部署链接。
+点击上方按钮从 Railway 模板部署，完成后跳到[接入客户端](#接入客户端)。也可以按下文从 GitHub 手动部署。
 
-## 首次部署
+## 手动部署
 
 在 Railway 项目中从 **GitHub** 创建服务，选择本仓库及目标分支，不要直接选上游 Docker 镜像（它没有本仓库的启动检查）。用密码管理器或 `openssl rand -hex 32` 生成一个客户端密钥，然后在首次 **Deploy** 前完成设置：
 
